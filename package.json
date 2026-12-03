@@ -1,0 +1,54 @@
+{
+  "name": "@miyang-ai/stm-matting",
+  "version": "0.1.0",
+  "description": "Synthetic Triangulation Matting (STM) for translucent color-key assets (arXiv:2612.02063)",
+  "type": "module",
+  "license": "MIT",
+  "author": "Muting Wang, Yicheng Xu, Jiayin Chen (MIYANG Technology (Shanghai) Co., Ltd.)",
+  "homepage": "https://miyang-ai.github.io/synthetic-triangulation-matting/",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/miyang-ai/synthetic-triangulation-matting.git"
+  },
+  "bugs": {
+    "url": "https://github.com/miyang-ai/synthetic-triangulation-matting/issues"
+  },
+  "keywords": [
+    "image-matting",
+    "triangulation-matting",
+    "chroma-key",
+    "translucent",
+    "computer-vision",
+    "arxiv"
+  ],
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "main": "./src/index.js",
+  "exports": {
+    ".": "./src/index.js",
+    "./solver": "./src/solver.js",
+    "./audit": "./src/audit.js",
+    "./benchmark": "./src/benchmark.js",
+    "./chroma-core": "./src/chroma-core.cjs"
+  },
+  "bin": {
+    "stm-matting": "./src/cli.js"
+  },
+  "files": [
+    "src/",
+    "skills/",
+    "docs/",
+    "README.md",
+    "LICENSE",
+    "TRADEMARKS.md",
+    "CITATION.cff"
+  ],
+  "scripts": {
+    "test": "node --test tests/*.mjs",
+    "benchmark": "node src/cli.js benchmark --output ./tmp/synthetic-benchmark"
+  },
+  "dependencies": {
+    "sharp": "^0.34.0"
+  }
+}

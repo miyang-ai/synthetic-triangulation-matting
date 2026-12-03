@@ -19,6 +19,7 @@
 [![Project Page](https://img.shields.io/badge/Project_Page-Interactive_Demo-1f6f78.svg?style=for-the-badge&logo=googlechrome&logoColor=white)](https://miyang-ai.github.io/synthetic-triangulation-matting/)
 [![Hugging Face Papers](https://img.shields.io/badge/Hugging_Face-Papers-FFD21E.svg?style=for-the-badge&logo=huggingface&logoColor=black)](https://huggingface.co/papers/2612.02063)
 [![PDF](https://img.shields.io/badge/Paper-PDF-2b2d42.svg?style=for-the-badge&logo=adobeacrobatreader&logoColor=white)](https://arxiv.org/pdf/2612.02063)
+[![CI](https://img.shields.io/github/actions/workflow/status/miyang-ai/synthetic-triangulation-matting/ci.yml?style=for-the-badge&label=CI)](https://github.com/miyang-ai/synthetic-triangulation-matting/actions/workflows/ci.yml)
 
 </div>
 
@@ -26,20 +27,141 @@
   <img src="assets/teaser_banner.png" alt="Synthetic Triangulation Matting Teaser" width="100%">
 </p>
 
-> **TL;DR** — Instead of asking a generative model for an alpha channel, **Synthetic Triangulation Matting (STM)** prompts an instruction-guided image editor only to recolor a uniform green screen to two distant colors (purple and yellow), measures the realized screen colors, gates alignment and per-pixel orthogonal residuals, and solves an original-image-anchored weighted joint objective (`w = (2, 1, 1)`) to recover clean translucent mattes for veils, glassware, sheer fabrics, and transparent umbrellas.
+## AI Skill — start here
+
+**[Open `skills/stm-matting/SKILL.md` →](https://github.com/miyang-ai/synthetic-triangulation-matting/blob/main/skills/stm-matting/SKILL.md)**
+
+AI coding agents should read this skill first. It contains the complete workflow
+for installing `stm-matting`, auditing recolored-screen edits for interior ghosts,
+solving the consistency-gated joint alpha matte, inspecting the four-backdrop
+preview and JSON sidecar, and returning verified outputs. The skill never calls
+paid external image editors without explicit user approval.
+
+Canonical repository:
+
+```text
+https://github.com/miyang-ai/synthetic-triangulation-matting
+```
+
+Direct skill URL:
+
+```text
+https://raw.githubusercontent.com/miyang-ai/synthetic-triangulation-matting/main/skills/stm-matting/SKILL.md
+```
+
+---
+
+Reference implementation of **Synthetic Triangulation Matting (STM)**, MIYANG's
+multi-observation matting workflow for recovering clean translucent alpha mattes
+(veils, glassware, sheer fabrics, transparent umbrellas) from single uniform
+color-key assets without physical reshooting.
 
 - [Explore the interactive before/after translucent sliders →](https://miyang-ai.github.io/synthetic-triangulation-matting/)
 - [Read the paper on arXiv (2612.02063) →](https://arxiv.org/abs/2612.02063)
 - [Experience MIYANG creative workflows with Alice →](https://alice.miyang.cn/)
 - [Visit the MIYANG official website →](https://miyang.cn/)
 
+> [!IMPORTANT]
+> This is a research implementation, not a universal matting solver. Registration
+> scores and edge F1 alone do not rule out opaque-interior repainting. Always run
+> `stm-matting audit` and visually inspect the four-backdrop preview before
+> accepting an output.
+
 ---
 
-## Abstract
+## Installation
 
-Translucent structures such as veils, glassware, and thin fabrics cannot be uniquely separated from a single uniform screen because three RGB channels must specify both foreground color and alpha. Classical triangulation resolves this ambiguity by photographing the subject against two known backgrounds, yet pre-generated illustration assets exist on one screen and cannot be reshot. We propose **Synthetic Triangulation Matting (STM)**, a multi-observation method that prompts an instruction-guided image editing model for two recolored-screen views rather than an alpha channel. STM measures the realized screen colors, filters geometric drift via similarity registration, gates local edits by orthogonal residuals, and solves a weighted joint objective anchored on the original screen image.
+Requires **Node.js 20+**.
 
-On four synthetic scenes with ground-truth alpha, joint STM lowers alpha MAE from **0.2023 to 0.0022** (**99% reduction**) relative to a single-key baseline and achieves **25× lower** alpha MAE than trimap-assisted closed-form matting. Under identical gates, the weighted three-view joint objective suppresses opaque ghosts by **more than an order of magnitude** relative to pairwise consensus estimation, and doubling the weight on the original image reduces alpha MAE by a further **9–18%** under perturbed edits. On a real veil and umbrella, joint STM keeps the layer translucent (**0.258–0.298 transmission**), whereas single-image baselines solve it as a nearly opaque green sheet (**0.015–0.084 transmission** and at least **2.7× higher** green excess per asset). An audit of real edits shows that the editor preserves opaque edges (F1 **0.939–0.981**) yet can repaint up to **36.5%** of opaque pixels, confirming that both structure checks and ghost-sensitive gating are required.
+```bash
+git clone https://github.com/miyang-ai/synthetic-triangulation-matting.git
+cd synthetic-triangulation-matting
+npm install
+npm test
+```
+
+You can also link the CLI globally:
+
+```bash
+npm link
+stm-matting --help
+```
+
+---
+
+## CLI Usage
+
+### 1. Generate two recolored views (`I_1`, `I_2`)
+
+Prompt any instruction-guided image editing model twice from the **original**
+green-screen image `I_0` to recolor only the uniform screen to purple (`#7E20FF`)
+and yellow (`#FFFF00`). Exact prompt templates and verification rules are
+documented in [`docs/RECOLORING.md`](docs/RECOLORING.md).
+
+### 2. Audit edit fidelity and ghost risk (Table 2)
+
+```bash
+node src/cli.js audit --source source_green.png --edit view_purple.png --label purple
+node src/cli.js audit --source source_green.png --edit view_yellow.png --label yellow
+```
+
+### 3. Solve a translucent RGBA matte with four-backdrop preview
+
+```bash
+node src/cli.js solve \
+  --source source_green.png \
+  --view1 view_purple.png \
+  --view2 view_yellow.png \
+  --output output/matte.png \
+  --preview output/preview_4bg.png \
+  --report output/report.json
+```
+
+All ablation modes from the paper are supported via flags:
+
+```bash
+# Equal-weight joint objective w=(1,1,1), pairwise consensus, I1-I2 triangulation, or mean-color
+node src/cli.js solve --source I0.png --view1 I1.png --view2 I2.png --output out.png --weights 1,1,1
+node src/cli.js solve --source I0.png --view1 I1.png --view2 I2.png --output out.png --ablation pair-alpha
+node src/cli.js solve --source I0.png --view1 I1.png --view2 I2.png --output out.png --ablation pair-12
+node src/cli.js solve --source I0.png --view1 I1.png --view2 I2.png --output out.png --ablation mean-color
+```
+
+### 4. Reproduce the synthetic ground-truth benchmark (Table 3)
+
+```bash
+npm run benchmark
+# or select a subset of perturbations:
+node src/cli.js benchmark --perturbations none,mild,strong --output ./tmp/bench
+```
+
+---
+
+## JavaScript API
+
+```js
+import { solveThreeBackgroundFiles, auditEditFiles } from '@miyang-ai/stm-matting'
+
+const audit = await auditEditFiles('source_green.png', 'view_purple.png', 'purple')
+console.log(audit.registrationScore, audit.edgeF1, audit.editGhostShare)
+
+const { report } = await solveThreeBackgroundFiles({
+  sourcePath: 'source_green.png',
+  view1Path: 'view_purple.png',
+  view2Path: 'view_yellow.png',
+  outputPath: 'output/matte.png',
+  previewPath: 'output/preview_4bg.png',
+  reportPath: 'output/report.json',
+})
+console.log(report.appliedRatio, report.fallbackTriggered)
+```
+
+Public modules exported by `@miyang-ai/stm-matting`:
+
+- `src/solver.js` — three-view weighted joint solver, bilateral smoothing, median color recovery, and four-backdrop preview renderer
+- `src/chroma-core.cjs` — deterministic single-key baseline, border screen measurement, and three-level similarity registration
+- `src/audit.js` — structure-preservation (Sobel Edge F1, 7×7 local SSIM, band erasure) and ghost-detection audit
+- `src/benchmark.js` — procedural 4-scene × 6-perturbation synthetic GT benchmark
 
 ---
 
@@ -49,18 +171,20 @@ On four synthetic scenes with ground-truth alpha, joint STM lowers alpha MAE fro
   <img src="assets/pipeline.png" alt="STM Pipeline Overview" width="100%">
 </p>
 
-STM runs four deterministic stages (4.8 s for a `768 × 1376` asset on a single Apple Silicon laptop CPU core, excluding the two editor calls):
+STM executes four deterministic stages (4.8 s for a `768 × 1376` asset on a single Apple Silicon laptop CPU core, excluding the two editor calls):
 
 1. **Controlled Screen Measurement** — Measure realized screen colors $B_0, B_1, B_2$ directly from image borders instead of trusting requested hex codes.
 2. **Global Similarity Registration** — Align edited views $(I_1, I_2)$ to $I_0$ over opaque high-gradient samples; reject misaligned views globally.
 3. **Per-Pixel Residual Consistency Gating** — Project color steps $(I_0 - I_k)$ onto $\Delta B_k = B_0 - B_k$ to isolate local foreground repainting and opaque-interior ghosts.
 4. **Weighted Joint Alpha Recovery & Conservative Fallback** — Minimize $\sum_{i \in \{0,1,2\}} w_i \|I_i - \alpha F - (1-\alpha)B_i\|_2^2$ with anchor weights $w=(2,1,1)$, apply confidence-weighted bilateral smoothing, and recover $F$ via channel-wise median. Any rejected view or pixel falls back conservatively to the single-key baseline above the physical alpha floor.
 
+See [`docs/ALGORITHM.md`](docs/ALGORITHM.md) for the complete mathematical specification, [`docs/RECOLORING.md`](docs/RECOLORING.md) for controlled recoloring prompts, and [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) before interpreting reported scores.
+
 ---
 
 ## Key Results
 
-### Single-Image Baselines on Unperturbed Synthetic Scenes
+### Single-Image Baselines on Unperturbed Synthetic Scenes (Table 4)
 
 | Method | Alpha MAE ↓ | Recomp. RMSE ↓ | Strand Recall ↑ | Veil Punch-Through ↓ | Opaque Ghost Rate ↓ |
 | :--- | :---: | :---: | :---: | :---: | :---: |
@@ -70,7 +194,7 @@ STM runs four deterministic stages (4.8 s for a `768 × 1376` asset on a single 
 | U²-Net | 0.2174 | 12.66 | 0.005 | 0.989 | 0.0250 |
 | IS-Net (illustration-tuned) | 0.2179 | 12.14 | 0.014 | 1.000 | 1.0000 |
 
-### Real Translucent Assets (Bridal Veil & Transparent Umbrella)
+### Real Translucent Assets (Table 6)
 
 | Asset & Method | Survival ↑ | Punch-Through ↓ | Transmission | Green Excess ↓ |
 | :--- | :---: | :---: | :---: | :---: |
@@ -81,22 +205,13 @@ STM runs four deterministic stages (4.8 s for a `768 × 1376` asset on a single 
 
 ---
 
-## Paper and Materials
+## Paper and Evidence
 
-The arXiv LaTeX manuscript (`paper/main.tex`), bibliography (`paper/references.bib`), and publication figures (`paper/figures/`) are included in [`paper/`](paper/). See [`paper/README.md`](paper/README.md) for build instructions and artifact licensing notes.
+The accompanying preprint is:
 
-### Release Status
+> Muting Wang, Yicheng Xu, and Jiayin Chen. **Synthetic Triangulation Matting for Translucent Color-Key Assets.** *arXiv preprint arXiv:2612.02063*, 2026.
 
-- [x] Preprint released on [arXiv:2612.02063](https://arxiv.org/abs/2612.02063)
-- [x] Interactive [Project Page](https://miyang-ai.github.io/synthetic-triangulation-matting/) with multi-backdrop before/after sliders
-- [x] LaTeX manuscript, bibliography, and publication figures in [`paper/`](paper/)
-- [ ] Reference STM solver & synthetic benchmark code *(coming soon)*
-
----
-
-## Citation
-
-If you find this work useful in your research or asset pipeline, please cite:
+The [LaTeX manuscript](paper/main.tex), [references](paper/references.bib), and publication figures are included in [`paper/`](paper/). The test suite uses synthetic deterministic inputs; private user images and internal production archives are not included.
 
 ```bibtex
 @article{wang2026stm,
@@ -113,7 +228,7 @@ See [`CONTRIBUTORS.md`](CONTRIBUTORS.md) and [`CITATION.cff`](CITATION.cff).
 
 ## Brand and License
 
-The repository web assets and future reference source code are released under the [MIT License](LICENSE). The accompanying manuscript and publication figures in [`paper/`](paper/) are Copyright © 2026 MIYANG Technology (Shanghai) Co., Ltd. and are not covered by the MIT source-code license; see [`paper/README.md`](paper/README.md).
+The source code is released under the [MIT License](LICENSE). The accompanying manuscript and publication figures in [`paper/`](paper/) are Copyright © 2026 MIYANG Technology (Shanghai) Co., Ltd. and are not covered by the MIT source-code license; see [`paper/README.md`](paper/README.md).
 
 MIYANG, its logo, and associated product branding are trademarks or brand assets of MIYANG Technology (Shanghai) Co., Ltd. The MIT License does not grant rights to use those marks. See [`TRADEMARKS.md`](TRADEMARKS.md).
 
