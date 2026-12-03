@@ -16,7 +16,7 @@
 <br><br>
 
 [![arXiv](https://img.shields.io/badge/arXiv-2612.02063-b31b1b.svg?style=for-the-badge&logo=arxiv&logoColor=white)](https://arxiv.org/abs/2612.02063)
-[![Project Page](https://img.shields.io/badge/Project_Page-Interactive_Demo-1f6f78.svg?style=for-the-badge&logo=googlechrome&logoColor=white)](https://muwingwang.github.io/synthetic-triangulation-matting/)
+[![Project Page](https://img.shields.io/badge/Project_Page-Interactive_Demo-1f6f78.svg?style=for-the-badge&logo=googlechrome&logoColor=white)](https://miyang-ai.github.io/synthetic-triangulation-matting/)
 [![Hugging Face Papers](https://img.shields.io/badge/Hugging_Face-Papers-FFD21E.svg?style=for-the-badge&logo=huggingface&logoColor=black)](https://huggingface.co/papers/2612.02063)
 [![PDF](https://img.shields.io/badge/Paper-PDF-2b2d42.svg?style=for-the-badge&logo=adobeacrobatreader&logoColor=white)](https://arxiv.org/pdf/2612.02063)
 
@@ -28,7 +28,10 @@
 
 > **TL;DR** — Instead of asking a generative model for an alpha channel, **Synthetic Triangulation Matting (STM)** prompts an instruction-guided image editor only to recolor a uniform green screen to two distant colors (purple and yellow), measures the realized screen colors, gates alignment and per-pixel orthogonal residuals, and solves an original-image-anchored weighted joint objective (`w = (2, 1, 1)`) to recover clean translucent mattes for veils, glassware, sheer fabrics, and transparent umbrellas.
 
-👉 **Explore interactive before/after translucent sliders across Black / Teal / Gray / White backdrops on the [Project Page](https://muwingwang.github.io/synthetic-triangulation-matting/).**
+- [Explore the interactive before/after translucent sliders →](https://miyang-ai.github.io/synthetic-triangulation-matting/)
+- [Read the paper on arXiv (2612.02063) →](https://arxiv.org/abs/2612.02063)
+- [Experience MIYANG creative workflows with Alice →](https://alice.miyang.cn/)
+- [Visit the MIYANG official website →](https://miyang.cn/)
 
 ---
 
@@ -78,11 +81,16 @@ STM runs four deterministic stages (4.8 s for a `768 × 1376` asset on a single 
 
 ---
 
-## Release Status
+## Paper and Materials
+
+The arXiv LaTeX manuscript (`paper/main.tex`), bibliography (`paper/references.bib`), and publication figures (`paper/figures/`) are included in [`paper/`](paper/). See [`paper/README.md`](paper/README.md) for build instructions and artifact licensing notes.
+
+### Release Status
 
 - [x] Preprint released on [arXiv:2612.02063](https://arxiv.org/abs/2612.02063)
-- [x] Interactive [Project Page](https://muwingwang.github.io/synthetic-triangulation-matting/) with multi-backdrop before/after sliders
-- [ ] Reference STM solver & synthetic benchmark release *(coming soon)*
+- [x] Interactive [Project Page](https://miyang-ai.github.io/synthetic-triangulation-matting/) with multi-backdrop before/after sliders
+- [x] LaTeX manuscript, bibliography, and publication figures in [`paper/`](paper/)
+- [ ] Reference STM solver & synthetic benchmark code *(coming soon)*
 
 ---
 
@@ -98,3 +106,15 @@ If you find this work useful in your research or asset pipeline, please cite:
   year    = {2026}
 }
 ```
+
+## Contributors
+
+See [`CONTRIBUTORS.md`](CONTRIBUTORS.md) and [`CITATION.cff`](CITATION.cff).
+
+## Brand and License
+
+The repository web assets and future reference source code are released under the [MIT License](LICENSE). The accompanying manuscript and publication figures in [`paper/`](paper/) are Copyright © 2026 MIYANG Technology (Shanghai) Co., Ltd. and are not covered by the MIT source-code license; see [`paper/README.md`](paper/README.md).
+
+MIYANG, its logo, and associated product branding are trademarks or brand assets of MIYANG Technology (Shanghai) Co., Ltd. The MIT License does not grant rights to use those marks. See [`TRADEMARKS.md`](TRADEMARKS.md).
+
+Copyright © 2026 MIYANG Technology (Shanghai) Co., Ltd.

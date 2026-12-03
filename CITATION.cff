@@ -1,0 +1,32 @@
+cff-version: 1.2.0
+message: "If you use Synthetic Triangulation Matting (STM) or its figures, please cite the accompanying paper."
+title: "Synthetic Triangulation Matting for Translucent Color-Key Assets"
+type: software
+version: 0.1.0
+date-released: 2026-12-03
+license: MIT
+repository-code: "https://github.com/miyang-ai/synthetic-triangulation-matting"
+url: "https://miyang-ai.github.io/synthetic-triangulation-matting/"
+authors:
+  - family-names: Wang
+    given-names: Muting
+    affiliation: "Miyang Technology (Shanghai) Co., Ltd.; Tianjin University"
+  - family-names: Xu
+    given-names: Yicheng
+    affiliation: "Miyang Technology (Shanghai) Co., Ltd.; Shanghai Jiao Tong University"
+  - family-names: Chen
+    given-names: Jiayin
+    affiliation: "Key Laboratory of System Software (CAS); Miyang Technology (Shanghai) Co., Ltd.; Institute of Software, CAS; University of Chinese Academy of Sciences"
+preferred-citation:
+  type: article
+  title: "Synthetic Triangulation Matting for Translucent Color-Key Assets"
+  year: 2026
+  journal: "arXiv preprint arXiv:2612.02063"
+  url: "https://arxiv.org/abs/2612.02063"
+  authors:
+    - family-names: Wang
+      given-names: Muting
+    - family-names: Xu
+      given-names: Yicheng
+    - family-names: Chen
+      given-names: Jiayin

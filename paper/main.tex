@@ -1,0 +1,584 @@
+\ifx\XeTeXversion\undefined
+\pdfoutput=1
+\fi
+\documentclass[10pt,twocolumn,letterpaper]{article}
+
+\usepackage[pagenumbers]{cvpr}
+
+\input{preamble}
+
+\definecolor{cvprblue}{rgb}{0.21,0.49,0.74}
+\usepackage[breaklinks,colorlinks,allcolors=cvprblue]{hyperref}
+
+%%%%%%%%% TITLE
+\title{Synthetic Triangulation Matting for Translucent Color-Key Assets}
+
+%%%%%%%%% AUTHORS
+\author{Muting Wang$^{1,6}$ \quad Yicheng Xu$^{1,5}$ \quad Jiayin Chen$^{2,1,3,4}$\\[4pt]
+{\small $^{1}$Miyang Technology (Shanghai) Co., Ltd., Shanghai, China}\\
+{\small $^{2}$Key Laboratory of System Software (Chinese Academy of Sciences), Beijing, China}\\
+{\small $^{3}$Institute of Software, Chinese Academy of Sciences, Beijing, China \quad $^{4}$University of Chinese Academy of Sciences, Beijing, China}\\
+{\small $^{5}$Shanghai Jiao Tong University, Shanghai, China \quad $^{6}$Tianjin University, Tianjin, China}
+}
+
+\begin{document}
+
+\twocolumn[{%
+\renewcommand\twocolumn[1][]{#1}%
+\maketitle
+\vspace{-18pt}
+\begin{center}
+  \centering
+  \begin{minipage}[t]{0.175\textwidth}
+    \centering
+    \includegraphics[height=2.88cm,keepaspectratio]{teaser_girl_green.png}\\[2pt]
+    {\footnotesize (a) Source $I_0$ (green)}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.175\textwidth}
+    \centering
+    \includegraphics[height=2.88cm,keepaspectratio]{teaser_girl_purple.png}\\[2pt]
+    {\footnotesize (b) Edited view $I_1$ (purple)}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.175\textwidth}
+    \centering
+    \includegraphics[height=2.88cm,keepaspectratio]{teaser_girl_yellow.png}\\[2pt]
+    {\footnotesize (c) Edited view $I_2$ (yellow)}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.175\textwidth}
+    \centering
+    \includegraphics[height=2.88cm,keepaspectratio]{teaser_girl_result.png}\\[2pt]
+    {\footnotesize (d) Joint STM output}
+  \end{minipage}\hfill
+  \begin{minipage}[t]{0.23\textwidth}
+    \centering
+    \includegraphics[height=2.88cm,keepaspectratio]{veil_zoom.pdf}\\[2pt]
+    {\footnotesize (e) Veil train on gray}
+  \end{minipage}
+  \vspace{-1pt}
+  \captionsetup{hypcap=false}
+  \captionof{figure}{\textbf{Synthetic Triangulation Matting (STM).} Given a single green-screen asset $I_0$~(a), STM asks an image editing model only to recolor the uniform screen to purple~(b) and yellow~(c), measures the realized screen colors, and solves a consistency-gated weighted joint objective that recovers a translucent matte over arbitrary backdrops~(d). On a close-up of a bridal veil train~(e), joint STM lets the gray backdrop show through cleanly, whereas single-key retains a subtle green tint and single-image baselines (Closed-form, U$^2$-Net; IS-Net is visually similar to U$^2$-Net) solve the veil as a nearly opaque green sheet.}
+  \label{fig:teaser}
+\end{center}
+\vspace{4pt}
+}]
+
+\begin{abstract}
+Translucent structures such as veils, glassware, and thin fabrics cannot be uniquely separated from a single uniform screen because three RGB channels must specify both foreground color and alpha. Classical triangulation resolves this ambiguity by photographing the subject against two known backgrounds, yet pre-generated illustration assets exist on one screen and cannot be reshot. We propose Synthetic Triangulation Matting (STM), a multi-observation method that prompts an instruction-guided image editing model for two recolored-screen views rather than an alpha channel. STM measures the realized screen colors, filters geometric drift via similarity registration, gates local edits by orthogonal residuals, and solves a weighted joint objective anchored on the original screen image. On four synthetic scenes with ground-truth alpha, joint STM lowers alpha MAE from 0.2023 to 0.0022 relative to a single-key baseline and achieves 25 times lower alpha MAE than trimap-assisted closed-form matting. Under identical gates, the weighted three-view joint objective suppresses opaque ghosts by more than an order of magnitude relative to pairwise consensus estimation, and doubling the weight on the original image reduces alpha MAE by a further 9--18\% under perturbed edits. On a real veil and umbrella, joint STM keeps the layer translucent (0.258--0.298 transmission), whereas single-image baselines solve it as a nearly opaque green sheet (0.015--0.084 transmission and at least 2.7 times higher green excess per asset). An audit of real edits shows that the editor preserves opaque edges (F1 0.939--0.981) yet can repaint up to 36.5\% of opaque pixels, so structure checks and ghost-sensitive gating are both required.
+\end{abstract}
+
+%%%%%%%%% 1. INTRODUCTION
+\section{Introduction}
+\label{sec:intro}
+
+Translucent assets such as veils, glassware, and sheer fabrics require accurate separation from a background screen before compositing, augmented reality placement, or relighting. In production workflows, single-screen color keying suffers three concrete failure modes. Thin veils disappear completely, fine hair tips shorten, or opaque light garments turn into pale copies of the new background. Threshold tuning merely moves the boundary among these errors without removing their cause.
+
+This failure reflects an underdetermined physical observation. At each pixel of a single screen image, three RGB measurements must constrain four unknowns: three foreground color channels and one alpha value. Classical triangulation resolves this ambiguity by photographing the same foreground against two known backgrounds~\cite{smith1996blue}. Environment matting extends controlled backdrops to capture refraction and environmental light transport~\cite{zongker1999environment}. Both lines require physical access to the foreground for a second capture. In contrast, generated visual assets exist as single illustrations rendered once over one uniform screen, so a second physical capture is unavailable. Existing single-image matting methods infer alpha from color smoothness or learned priors~\cite{levin2008closed,xu2017deep}, and salient-object networks predict trimap-free masks~\cite{qin2020u2net,qin2022dis}. Neither family exploits the measured screen color to separate translucency from foreground tint. Direct transparent-layer generators offer an alternative, yet they require specialized architectures or fine-tuning on scarce RGBA data~\cite{zhang2024layerdiffuse,pu2025art}, and because they synthesize new RGBA images from scratch, they do not directly recover alpha for an existing asset that already sits on a colored screen.
+
+Uniform background replacement, however, is a standard local capability that current instruction-guided image editing models explicitly target~\cite{bfl2025kontext}. Real-user benchmarks likewise treat background replacement as a routine editing category~\cite{step1x2025edit}. At the same time, recent evaluations warn that such editors exhibit identity and appearance drift across edits~\cite{bfl2025kontext}. An image editor can therefore supply additional background views, yet its faithfulness cannot be assumed. Every edited view must be verified for both foreground structure preservation and unintended mixing inside opaque regions.
+
+In this paper, we propose Synthetic Triangulation Matting (STM), a multi-observation matting method that uses an image editor to synthesize the missing background views required by triangulation (Fig.~\ref{fig:teaser}). Rather than requesting an alpha matte, STM asks the editor for two recolored-screen views against distant uniform colors. STM then measures the realized screen colors, rejects geometrically misaligned views, and applies per-pixel residual consistency gating. Surviving pixels enter a weighted joint solver that keeps the original image as an observation with higher weight. Rejected pixels fall back conservatively to the single-key baseline. On four synthetic scenes, joint STM cuts alpha MAE by 99\% compared with the single-key baseline and achieves 25 times lower alpha MAE than trimap-assisted closed-form matting. On a real veil and umbrella, it preserves background transmission where single-image baselines produce a nearly opaque green layer.
+
+Our main contributions are threefold:
+\begin{itemize}
+  \item We \textbf{propose} Synthetic Triangulation Matting (STM), a consistency-gated weighted joint estimator that treats edited views as noisy observations, anchors alpha recovery on the original image, and falls back conservatively to the single-key baseline.
+  \item We \textbf{introduce} separate structure-preservation and ghost-detection metrics and apply them across three stages: auditing real edited views, benchmarking the estimator on synthetic scenes with ground-truth alpha, and evaluating real assets without ground-truth alpha.
+  \item We \textbf{characterize} the step-like alpha transfer of a single-key baseline and, under identical gates, separate the contributions of the joint three-view objective and of the original-image anchor weight.
+\end{itemize}
+
+%%%%%%%%% 2. RELATED WORK
+\section{Related Work}
+\label{sec:related}
+
+\noindent\textbf{Multi-Background and Single-Image Matting.}
+Blue Screen Matting formulated the per-pixel compositing ambiguity of single-screen keying and showed that two known backgrounds cancel the unknown foreground color~\cite{smith1996blue}. Environment matting generalized controlled backdrops to capture refraction and environmental light transport~\cite{zongker1999environment}. Both methods assume repeated physical photography of a static subject. To remove this capture requirement, natural image matting estimates alpha from a single image via local color-line smoothness in closed-form matting~\cite{levin2008closed} or encoder--decoder networks trained with trimaps in Deep Image Matting~\cite{xu2017deep}. Trimap-free methods instead rely on portrait priors in MODNet~\cite{ke2022modnet} and Robust Video Matting~\cite{lin2022rvm}, or interactive prompts in Matte Anything~\cite{yao2024matte}. Salient-object detectors such as U$^2$-Net~\cite{qin2020u2net} and IS-Net~\cite{qin2022dis} also predict foreground masks without trimaps, and IS-Net ships with illustration-tuned weights~\cite{skytnt2022anime}. Although effective for opaque silhouettes, single-image methods ignore the measured uniform screen color and struggle to separate a translucent veil from an opaque tinted layer. STM bridges these two paradigms by synthesizing extra background views for single-screen assets without physical reshooting.
+
+\vspace{2pt}
+\noindent\textbf{Direct Transparent-Layer Generation.}
+Another line of research modifies generative models to synthesize RGBA layers natively. Pretrained latent diffusion models operate in RGB because public matting datasets remain small relative to billion-scale text--image corpora; the Deep Image Matting training set, for instance, contains 49,300 composites~\cite{xu2017deep}. Consequently, general image generators do not output transparency out of the box~\cite{quattrini2024alfie}. LayerDiffuse adds a latent transparency offset and fine-tunes diffusion weights to generate transparent layers~\cite{zhang2024layerdiffuse}. ART introduces a dedicated transparent-image autoencoder for variable multi-layer synthesis~\cite{pu2025art}. Alfie similarly notes that native RGBA generation demands custom training recipes, heavy compute, or post-processing~\cite{quattrini2024alfie}. Unlike methods that generate new RGBA images from scratch, STM operates as an estimator on existing single-screen assets and does not depend on the internals of a particular editor.
+
+\vspace{2pt}
+\noindent\textbf{Instruction-Based Image Editing and Edit Drift.}
+Instruction-guided diffusion and flow-matching editors perform localized changes from text prompts. InstructPix2Pix trained a diffusion model to follow written edit instructions on an input image~\cite{brooks2023instructpix2pix}. FLUX.1 Kontext designates replacing a background while keeping the foreground subject intact as a core local edit~\cite{bfl2025kontext}. GEdit-Bench, introduced with Step1X-Edit~\cite{step1x2025edit}, likewise places background replacement among eleven real-user editing categories. Nevertheless, the FLUX.1 Kontext report documents progressive drift in which subjects lose identity and defining features across edits~\cite{bfl2025kontext}. STM therefore treats edited views as noisy observations rather than ideal reshoots, explicitly gating alignment, foreground structure, and opaque-region ghosts.
+
+%%%%%%%%% 3. METHOD
+\section{Method}
+\label{sec:method}
+
+\begin{figure*}[t]
+  \centering
+  \includegraphics[width=\textwidth]{pipeline_overview.pdf}
+  \vspace{-4pt}
+  \caption{\textbf{Overview of the STM pipeline.} Starting from a single green-screen image $I_0$ and two edited views $I_1, I_2$, STM measures realized screen colors from borders, aligns each view by similarity registration, filters local editor drift via per-pixel orthogonal residual gating, and solves a $w=(2,1,1)$ joint objective with channel-wise median foreground recovery. Any view or pixel failing a gate keeps its single-key result.}
+  \label{fig:pipeline}
+\end{figure*}
+
+\subsection{Problem Formulation and Pipeline Overview}
+At each pixel over a uniform screen, the observed RGB color $I$ follows the linear compositing equation:
+\begin{equation}
+  I = \alpha F + (1 - \alpha) B.
+  \label{eq:compositing}
+\end{equation}
+In this model, $F$ is the unknown foreground color, $B$ is the screen color, and $\alpha \in [0, 1]$ is the alpha coverage. One image $I_0$ with measured screen color $B_0$ supplies three scalar equations for four unknowns. An opaque greenish foreground and a translucent white foreground over a green screen can therefore yield identical pixel readings.
+
+Unless noted otherwise, all colors and color thresholds are 8-bit values in $[0,255]$, and we solve Eqs.~\eqref{eq:compositing}--\eqref{eq:joint} directly in gamma-encoded sRGB. Edge probes on our green-screen illustration assets support this choice: two-color mixing leaves smaller orthogonal residuals in sRGB (0.056--0.130) than in linear light (0.063--0.181, both normalized to $[0,1]$), suggesting that generators blend edges in encoded values rather than in linear light. The same residuals also show that generated edges follow Eq.~\eqref{eq:compositing} only approximately.
+
+Synthetic Triangulation Matting augments the source image $I_0$ with two edited views, $I_1$ and $I_2$, over distinct uniform screens $B_1$ and $B_2$. Classical triangulation cancels $F$ using only the difference between two views~\cite{smith1996blue}. STM additionally retains $I_0$ as a weighted observation inside a three-view objective. As illustrated in Fig.~\ref{fig:pipeline}, STM executes four deterministic stages: border screen measurement, global similarity registration, per-pixel consistency gating, and weighted joint alpha recovery with conservative fallback. Foreground regions painted in the exact screen color family remain unidentifiable regardless of how many background colors are observed; the fallback gates keep such pixels at their single-key result.
+
+\subsection{Controlled Screen Recoloring and Measurement}
+From $I_0$, STM first computes a baseline matte $\alpha_{\text{sk}}$ with our deterministic single-key baseline. This keyer assigns each pixel a background likelihood $L \in [0,1]$, the product of a key-difference strength ratio, a hue-match term within a tolerance radius of the measured key, and a saturation gate. For pixels connected to the image border, it sets $\alpha_{\text{sk}} = \operatorname{clip}_{[0,1]}\big((a^{\gamma} - b)/(1 - b)\big)$ with $a = \operatorname{clip}_{[0,1]}\big((1 - L - \tau)/(1 - \tau)\big)$, $\tau = 0.06$, $\gamma = 1.05$, and $b = 0.053$; enclosed pixels stay opaque unless they match the key exactly. Complete baseline parameters appear in Appendix~\ref{app:solver}.
+
+STM measures the source screen color $B_0$ as the channel-wise median of border pixels. The editor is then prompted twice to recolor only the uniform screen---once to purple (\texttt{\#7E20FF}) and once to yellow (\texttt{\#FFFF00}). Both colors lie far from green in RGB space, which yields large background steps $\|B_0 - B_k\|_2$ and improves numerical conditioning. The audit views in Sec.~\ref{sec:audit} and the real-asset baseline comparisons in Table~\ref{tab:real} use \texttt{gemini-3.1-flash-image-preview}~\cite{google2026gemini} via the Gemini API at its 1K output setting (\eg, $768 \times 1376$ for 9:16), with one prompt per target color instructing the model to keep all foreground coordinates, shape, color, texture, and transparency intact while replacing only the uniform green screen with the target solid hex color (a filled prompt example is given in Appendix~\ref{app:prompts}). The four separate production illustrations in Table~\ref{tab:prod} (Cases~A--D) were edited with a commercial image-generation tool that does not disclose its underlying model.
+
+STM never trusts the requested hex values. It measures the realized screen colors $B_1$ and $B_2$ from the border pixels of $I_1$ and $I_2$ with the same median estimator, and accepts a screen only if border support coverage is at least $0.72$, the 90th-percentile color spread is at most $18$, and the distance to the requested color is at most $72$. Any unintended foreground alteration is treated as observation error for the subsequent gates.
+
+\subsection{Geometric Registration and Consistency Gating}
+Image editors can introduce subtle translations, scaling, or rotations that break pixel-wise correspondence. Before color comparison, STM fits a similarity transform $(dx, dy, s, \theta)$ to each edited view $I_k$ ($k \in \{1, 2\}$) over up to 2,800 high-gradient opaque edge samples ($\alpha_{\text{sk}} \ge 245/255$ and $L_1$ gradient $\ge 72$). A deterministic three-level coarse-to-fine search minimizes the mean truncated per-channel $L_1$ error (normalized to $[0,1]$ and capped at 0.45) plus an overlap penalty $0.5\,(1 - \text{overlap})$. STM rejects a view globally if this registration score exceeds $0.26$, its sample overlap drops below $0.92$, $|dx|$ or $|dy|$ exceeds 18\,px, $s \notin [0.955, 1.045]$, or $|\theta| > 2.25^\circ$. Accepted views are resampled onto the grid of $I_0$ by bilinear interpolation.
+
+Global registration confirms macro alignment, yet it cannot certify that local foreground patches avoided repainting. At every candidate pixel where both registered views lie in bounds, STM projects each observed color step $(I_0 - I_k)$ onto the measured background step $\Delta B_k = B_0 - B_k$. This projection yields a clamped background-mixture estimate $\beta_k \in [0, 1]$ and a per-channel RMS orthogonal residual $r_k$:
+\begin{align}
+  \beta_k &= \operatorname{clip}_{[0,1]}\!\left(\frac{(I_0 - I_k) \cdot \Delta B_k}{\|\Delta B_k\|_2^2}\right), \nonumber \\
+  r_k &= \sqrt{\tfrac{1}{3}\,\|(I_0 - I_k) - \beta_k \Delta B_k\|_2^2}.
+  \label{eq:projection}
+\end{align}
+Under an ideal screen recolor, $(I_0 - I_k)$ is collinear with $\Delta B_k$, producing $r_k = 0$ and $\beta_1 = \beta_2 = 1 - \alpha$. A large residual $r_k$ signals local foreground alteration, whereas a large disagreement $|\beta_1 - \beta_2|$ signals inconsistent translucency across views. STM maps each residual to a reliability weight $u_k = \exp(-(r_k / 18)^2)$ and forms the consensus mixture $\bar{\beta} = (\beta_1 u_1 + \beta_2 u_2)/(u_1 + u_2)$. Residual reliability and cross-view agreement enter a per-pixel confidence score:
+\begin{equation}
+  c = \min\!\left(1, \frac{u_1 + u_2}{2}\right)\left(1 - \min\!\left(1, \frac{|\beta_1 - \beta_2|}{0.28}\right)\right).
+  \label{eq:confidence}
+\end{equation}
+Pixels fail the consistency gate and retain their single-key alpha whenever $u_1 + u_2 < 0.08$, $\bar{\beta} < 0.02$, or $c < 0.08$. Inside strictly opaque baseline interiors ($\alpha_{\text{sk}} \ge 0.995$), STM enforces a stricter guard ($\bar{\beta} < 0.035$ or $|\beta_1 - \beta_2| > 0.18$) to block spurious transparency inside solid objects.
+
+\subsection{Weighted Joint Alpha Recovery and Safe Fallback}
+Once a pixel passes the consistency gate, STM searches a 198-point grid over $\alpha \in \{0.010, 0.015, \dots, 0.995\}$ to minimize a weighted three-view reconstruction loss with anchor weights $w = (2, 1, 1)$:
+\begin{equation}
+  \min_{\alpha,\, F \in [0,255]^3} \sum_{i \in \{0,1,2\}} w_i \left\| I_i - \alpha F - (1 - \alpha) B_i \right\|_2^2.
+  \label{eq:joint}
+\end{equation}
+At each candidate $\alpha$, STM solves for $F(\alpha)$ in closed form by weighted least squares and clips it to the realizable gamut $[0, 255]^3$ before computing the loss. Because the model predicts $I_0 \approx B_0$ as $\alpha \to 0$, any layer visible in $I_0$ penalizes solutions that erase it; the weight $w_0 = 2$ strengthens this anchor relative to the edited views. Section~\ref{sec:synthetic} separates the effects of the joint objective and of this anchor weight.
+
+To suppress isolated pixel noise without blurring material edges, STM applies confidence-weighted bilateral smoothing over an $11 \times 11$ window. Only neighbors whose source luminance lies within $22$ of the center pixel contribute, weighted by $c / (1 + 0.18(\Delta x^2 + \Delta y^2))$ at spatial offset $(\Delta x, \Delta y)$. Whenever at least four valid neighbors support the pixel, STM blends $0.3\,\alpha_{\text{raw}} + 0.7\,\alpha_{\text{smooth}}$. Where smoothed alpha lies in $(0.02, 0.985)$, STM inverts the compositing equation on each view to obtain $F_i = (I_i - (1 - \alpha) B_i) / \alpha$ and combines $(F_0, F_1, F_2)$ by a channel-wise median instead of a weighted average, followed by clamping. The median rejects single-view color contamination without hand-tuned despill rules.
+
+STM supports two candidate-pixel rules. The \textbf{single-key rule} admits pixels with $\alpha_{\text{sk}} > 0.01$ and governs all real assets, so STM only revises pixels inside the baseline support and cannot recover layers that single-keying removed entirely. The \textbf{screen-distance rule} admits all pixels at Euclidean RGB distance at least $12$ from $B_0$ and governs synthetic benchmarks so that we score the estimator itself. Under both rules, any pixel that fails registration, consistency gating, or neighborhood support keeps its single-key alpha, with non-opaque fallback colors inverted above the physical alpha floor $\alpha_{\text{floor}}(I_0, B_0)$, defined as the smallest $\alpha \in [0,1]$ such that $(I_0 - (1-\alpha)B_0)/\alpha \in [0,255]^3$ across all three RGB channels (Appendix~\ref{app:solver}). This conservative gated fallback returns the single-key result wherever the edited views are rejected; it does not bound the error of pixels that pass the gates. The solver takes 4.8\,s for a $768 \times 1376$ asset on a single Apple Silicon laptop CPU core, excluding the two editor calls. Complete solver constants appear in Appendix~\ref{app:solver}.
+
+%%%%%%%%% 4. EXPERIMENTS
+\section{Experiments}
+\label{sec:experiments}
+
+\subsection{Experimental Setup and Evaluation Metrics}
+Our evaluation examines four questions: whether single-key failures stem from an intrinsic transfer-curve defect, whether real image edits preserve foreground structure without inducing opaque ghosts, how accurately joint STM recovers alpha and color against ablations and single-image baselines, and whether quantitative metrics agree with visual inspection on real translucent assets.
+
+\vspace{2pt}
+\noindent\textbf{Benchmarks and Baselines.}
+We evaluate STM in four settings: (i)~synthetic skin-tone and white-cloth strips composited over measured green $[17, 231, 98]$ to measure the single-key transfer curve; (ii)~three real edited views (purple and yellow edits of a green-screen portrait, plus a purple curtain edit retained as a negative control because it is visibly unfaithful); (iii)~four $512 \times 640$ synthetic scenes with ground-truth alpha spanning an opaque textured body, a continuous veil ($\alpha \in [0.08, 0.92]$), and a two-pixel strand across six perturbation regimes (four severity levels including \emph{None}, plus two shared-bias regimes); and (iv)~real illustration assets: four production cases (Cases~A--D) plus two separate test assets (a bridal veil and a transparent umbrella) on which we run every baseline. Under identical gates, we compare joint STM with three alpha-estimator variants: \emph{triangulation} ($I_1$--$I_2$), which sets $\alpha$ from the $I_1$--$I_2$ difference alone as in classical two-background matting~\cite{smith1996blue}; \emph{pairwise STM}, which sets $\alpha = 1 - \bar{\beta}$ from the image-paired differences of Eq.~\eqref{eq:projection}; and joint STM with equal weights $w=(1,1,1)$. A color-recovery ablation, \emph{mean-color STM}, replaces median color recovery with weighted averaging. Single-image baselines are trimap-assisted closed-form matting~\cite{levin2008closed}, U$^2$-Net~\cite{qin2020u2net}, and illustration-tuned IS-Net~\cite{qin2022dis,skytnt2022anime}; the two neural networks predict alpha via \texttt{rembg 2.0.76}, and predicted alpha mattes from all single-image baselines are paired with multilevel foreground estimation in \texttt{PyMatting 1.1.15}~\cite{germer2020pymatting}.
+
+\vspace{2pt}
+\noindent\textbf{Structure-Preservation and Ghost-Detection Metrics.}
+Aggregate alpha error obscures localized defects such as vanished strands or semi-transparent holes inside solid garments. We therefore evaluate \textbf{structure preservation} and \textbf{ghost detection} separately at each stage (note that opaque thresholds differ by role: $\alpha_{\text{sk}} \ge 245/255$ selects high-gradient registration samples, $\alpha_{\text{sk}} \ge 0.995$ activates the solver's interior guard, and $\alpha_{\text{sk}} \ge 0.98$ defines the broader audit mask):
+\begin{itemize}
+  \item \emph{Edit-fidelity audit (no GT alpha):} Source single-key masks define opaque pixels ($\alpha_{\text{sk}} \ge 0.98$) and an edge band ($0.05 < \alpha_{\text{sk}} < 0.98$). Structure preservation uses opaque Sobel \textbf{Edge F1} (85th-percentile threshold, 1-px tolerance), \textbf{Local SSIM} over $7 \times 7$ opaque luminance windows, and \textbf{Band Erasure} (edge-band pixels within RGB distance 24 of the new screen with $\beta_k < 0.9$). Edit-stage ghosting uses the opaque Euclidean \textbf{orthogonal residual} $\|(I_0 - I_k) - \beta_k \Delta B_k\|_2 = \sqrt{3}\,r_k$ (mean and share $> 30$) and \textbf{Edit Ghost Share} ($\beta_k > 0.10$, measuring screen-color mixing inside opaque interiors before solving).
+  \item \emph{Synthetic benchmark (GT alpha):} On ground-truth translucent pixels ($\alpha \in (0.02, 0.98)$), we measure \textbf{Alpha MAE} (mean $|\hat{\alpha}-\alpha|$) and white-background \textbf{Recomposition RMSE} (8-bit RGB RMSE over white $[255,255,255]$). Region metrics are \textbf{Strand Recall} (strand pixels with $\hat{\alpha} \ge 0.10$ and $|\hat{\alpha} - \alpha| \le 0.15$), \textbf{Veil Punch-Through} (veil pixels with $\alpha \ge 0.20$ predicted below $0.05$), and \textbf{Opaque Ghost Rate} (solved opaque body pixels predicted below $0.95$).
+  \item \emph{Real assets (no GT alpha):} On pixels with $\alpha_{\text{sk}} \in [0.12, 0.82]$, composited over white, gray, black, and teal, \textbf{Survival} and \textbf{Punch-Through} measure the fractions of pixels with black-panel luminance above 22 and below 12. Because an opaque cutout also survives, we measure \textbf{Transmission} (mean white minus black luminance divided by 255) and \textbf{Green Excess}, the mean of $\max(0, G - \max(R, B))$ on gray.
+\end{itemize}
+
+\subsection{Single-Key Failure and Edit-Fidelity Audit}
+\label{sec:audit}
+
+\begin{table}[t]
+  \centering
+  \scriptsize
+  \setlength{\tabcolsep}{4pt}
+  \renewcommand{\arraystretch}{0.86}
+  \resizebox{\columnwidth}{!}{%
+  \begin{tabular}{@{}ccccc@{}}
+    \toprule
+    GT $\alpha$ & Single-key (skin) & Single-key (white) & Plate (skin) & Plate (white) \\
+    \midrule
+    0.125 & 0.000 & 0.027 & 0.012 & 0.008 \\
+    0.251 & 0.569 & 0.671 & 0.149 & 0.141 \\
+    0.376 & 0.804 & 0.824 & 0.294 & 0.282 \\
+    0.502 & 0.831 & 0.863 & 0.439 & 0.424 \\
+    0.627 & 0.886 & 0.898 & 0.588 & 0.569 \\
+    0.753 & 1.000 & 1.000 & 0.733 & 0.714 \\
+    0.878 & 1.000 & 1.000 & 0.890 & 0.867 \\
+    \bottomrule
+  \end{tabular}}
+  \caption{Alpha transfer functions of the single-key baseline and its background-plate variant on skin-tone and white-cloth strips over screen $[17, 231, 98]$. An ideal keyer follows the diagonal ($\hat{\alpha} = \alpha$).}
+  \label{tab:transfer}
+\end{table}
+
+\begin{table*}[t]
+  \centering
+  \scriptsize
+  \setlength{\tabcolsep}{4pt}
+  \renewcommand{\arraystretch}{0.86}
+  \resizebox{\textwidth}{!}{%
+  \begin{tabular}{@{}lccccccccc@{}}
+    \toprule
+    Edited view & Reg.\ score $\downarrow$ & Lum.\ corr.\ $\uparrow$ & Bg.\ MAD $\downarrow$ & Mean res.\ $\downarrow$ & Res.\ $>30$ $\downarrow$ & Edge F1 $\uparrow$ & Local SSIM $\uparrow$ & Band erasure $\downarrow$ & Edit ghost $\downarrow$ \\
+    \midrule
+    Portrait, purple & 0.048 & 0.978 & 2.14 & 12.5 & 6.9\% & 0.939 & 0.871 & 0.1\% & 7.9\% \\
+    Portrait, yellow & \textbf{0.044} & \textbf{0.991} & \textbf{1.92} & \textbf{10.2} & \textbf{5.1\%} & 0.957 & 0.893 & \textbf{0.0\%} & \textbf{5.9\%} \\
+    Curtain, purple (neg.\ control) & 0.069 & 0.987 & 2.20 & 30.4 & 59.3\% & \textbf{0.981} & \textbf{0.924} & \textbf{0.0\%} & 36.5\% \\
+    \bottomrule
+  \end{tabular}}
+  \caption{Fidelity, structure-preservation, and ghost-detection audit on three real edited views (bold marks the best value per column). Global registration gates and structural metrics pass the unfaithful curtain edit, whereas the orthogonal residual and edit ghost share expose it.}
+  \label{tab:audit}
+\end{table*}
+
+We first characterized the single-key baseline by compositing skin-tone and white-cloth strips of known alpha over measured green $[17, 231, 98]$. Table~\ref{tab:transfer} reports the measured transfer curves, alongside a background-plate variant of the same keyer that interpolates a spatially varying screen color from confident screen pixels and unmixes each pixel against its local screen color instead of the global key. The single-key curve behaves as a sharp step: it suppresses alpha $0.125$ to $0.000$--$0.027$, jumps to $0.569$--$0.671$ at $0.251$, compresses mid-range opacity, and saturates at $1.000$ by $0.753$. The plate responds monotonically and much more linearly than single-key, though with a systematic downward bias of $0.02$--$0.11$; Sec.~\ref{sec:plate} shows that strip linearity still does not guarantee fine-structure preservation on real portraits.
+
+We next audited the three real edited views to test the multi-background editing premise directly. Table~\ref{tab:audit} combines global alignment, opaque-region fidelity, structure preservation, and ghost detection on the same three edits. All three views passed global registration with scores of $0.044$--$0.069$, well below the $0.26$ rejection threshold, and kept uniform screens with background MAD between $1.92$ and $2.20$. Moreover, on every structural metric, the unfaithful curtain edit ranked equal to or higher than the faithful portrait edits: it attained the highest Edge F1 ($0.981$), the highest local SSIM ($0.924$), and $0.0\%$ band erasure, alongside high luminance correlation ($0.987$).
+
+In contrast, the residual and ghost columns isolated the unfaithful edit immediately. On the curtain view, the mean opaque orthogonal residual increased by $2.4$--$3.0\times$ (from $10.2$--$12.5$ to $30.4$), and the share of pixels exceeding residual $30$ rose from $5.1\%$--$6.9\%$ to $59.3\%$. Likewise, the edit ghost share reached $36.5\%$ against $5.9\%$--$7.9\%$ on the portrait. The editor can therefore preserve foreground edges almost intact while repainting solid interiors as mixtures with the new screen. Registration gates and edge checks alone would have passed this view, so both structure preservation and ghost-sensitive residual gating are necessary.
+
+\subsection{Synthetic Benchmark and Single-Image Baselines}
+\label{sec:synthetic}
+
+\begin{figure}[t]
+  \centering
+  \includegraphics[width=\columnwidth]{synthetic_scene_alpha.pdf}
+  \caption{Synthetic benchmark scene: (a)~green-screen source, (b)~ground-truth alpha (black~$=0$, white~$=1$) with the opaque body, veil, and two-pixel strand outlined, and (c)~alpha along the dashed scanline.}
+  \label{fig:synthetic}
+\end{figure}
+
+\begin{table*}[t]
+  \centering
+  \scriptsize
+  \setlength{\tabcolsep}{6pt}
+  \renewcommand{\arraystretch}{0.82}
+  \begin{tabular}{@{}llccccc@{}}
+    \toprule
+    Perturbation & Method & Alpha MAE $\downarrow$ & Recomp.\ RMSE $\downarrow$ & Strand recall $\uparrow$ & Veil punch-through $\downarrow$ & Opaque ghost rate $\downarrow$ \\
+    \midrule
+    Any & Single-key & 0.2023 & 12.57 & 0.000 & 0.853 & 0.0000 \\
+    None & Joint STM, $w=(2,1,1)$ & 0.0022 & 0.77 & 1.000 & 0.000 & 0.0000 \\
+    \midrule
+    \multirow{4}{*}{Mild} & Triangulation ($I_1$--$I_2$) & 0.0439 & 2.88 & 0.916 & \textbf{0.000} & \textbf{0.0000} \\
+     & Pairwise STM & \textbf{0.0191} & \textbf{2.36} & \textbf{1.000} & \textbf{0.000} & \textbf{0.0000} \\
+     & Joint STM, $w=(1,1,1)$ & 0.0305 & 2.54 & 0.991 & \textbf{0.000} & \textbf{0.0000} \\
+     & Joint STM, $w=(2,1,1)$ & 0.0260 & 2.48 & 0.998 & \textbf{0.000} & \textbf{0.0000} \\
+    \midrule
+    \multirow{4}{*}{Severe} & Triangulation ($I_1$--$I_2$) & 0.0870 & 6.96 & 0.586 & \textbf{0.007} & \textbf{0.0001} \\
+     & Pairwise STM & \textbf{0.0404} & \textbf{6.25} & \textbf{0.749} & \textbf{0.007} & 0.0057 \\
+     & Joint STM, $w=(1,1,1)$ & 0.0592 & 6.50 & 0.648 & \textbf{0.007} & \textbf{0.0001} \\
+     & Joint STM, $w=(2,1,1)$ & 0.0487 & 6.39 & 0.700 & \textbf{0.007} & 0.0002 \\
+    \midrule
+    \multirow{4}{*}{Extreme} & Triangulation ($I_1$--$I_2$) & 0.1663 & 10.68 & 0.131 & 0.823 & \textbf{0.0000} \\
+     & Pairwise STM & \textbf{0.1161} & \textbf{10.06} & \textbf{0.224} & \textbf{0.484} & 0.0055 \\
+     & Joint STM, $w=(1,1,1)$ & 0.1313 & 10.27 & 0.131 & \textbf{0.484} & \textbf{0.0000} \\
+     & Joint STM, $w=(2,1,1)$ & 0.1199 & 10.11 & 0.187 & \textbf{0.484} & \textbf{0.0000} \\
+    \midrule
+    \multirow{4}{*}{Shared disc} & Triangulation ($I_1$--$I_2$) & 0.0352 & 3.33 & \textbf{1.000} & 0.217 & \textbf{0.0000} \\
+     & Pairwise STM & \textbf{0.0309} & \textbf{3.23} & \textbf{1.000} & \textbf{0.149} & \textbf{0.0000} \\
+     & Joint STM, $w=(1,1,1)$ & 0.0323 & 3.24 & \textbf{1.000} & \textbf{0.149} & \textbf{0.0000} \\
+     & Joint STM, $w=(2,1,1)$ & 0.0312 & \textbf{3.23} & \textbf{1.000} & \textbf{0.149} & \textbf{0.0000} \\
+    \midrule
+    \multirow{4}{*}{Along-step bias} & Triangulation ($I_1$--$I_2$) & 0.0083 & 2.60 & \textbf{1.000} & \textbf{0.000} & \textbf{0.0000} \\
+     & Pairwise STM & 0.0083 & 2.60 & \textbf{1.000} & \textbf{0.000} & \textbf{0.0000} \\
+     & Joint STM, $w=(1,1,1)$ & 0.0078 & 2.54 & \textbf{1.000} & \textbf{0.000} & \textbf{0.0000} \\
+     & Joint STM, $w=(2,1,1)$ & \textbf{0.0077} & \textbf{2.53} & \textbf{1.000} & \textbf{0.000} & \textbf{0.0000} \\
+    \bottomrule
+  \end{tabular}
+  \caption{Synthetic benchmark averaged over four $512 \times 640$ scenes under the screen-distance candidate rule. All STM variants share the same screen measurement, registration, and consistency gates and differ only in the alpha estimator. Bold marks the best value (including ties) per perturbation; full unperturbed and mean-color rows appear in Appendix~\ref{app:ablation}.}
+  \label{tab:synthetic}
+\end{table*}
+
+We evaluated the estimators against ground-truth alpha on four $512 \times 640$ synthetic scenes under the screen-distance candidate rule (Fig.~\ref{fig:synthetic}). On the two edited views, we injected four perturbation types: multiplicative alpha attenuation, local recolored blobs, a 1-pixel global shift, and bounded uniform pixel noise. These define four severity levels (\emph{None}, \emph{Mild}, \emph{Severe}, \emph{Extreme}) plus two shared-bias regimes. In \emph{Shared disc}, both views cut veil alpha to $12\%$ of truth inside a 72-pixel disc; in \emph{Along-step bias}, each view shifts strictly along its background vector as far as the RGB gamut permits. Exact perturbation schedules are listed in Appendix~\ref{app:prompts}.
+
+Table~\ref{tab:synthetic} reports aggregate and region-level metrics. Because the single-key baseline depends only on $I_0$, its scores are constant: alpha MAE $0.2023$, strand recall $0.000$, and veil punch-through $85.3\%$. Without perturbation, all multi-view variants reach $0.0022$--$0.0023$ alpha MAE and $0.77$ recomposition RMSE (Table~\ref{tab:app_ablation} in Appendix~\ref{app:ablation}), reducing alpha MAE by $99\%$ and recomposition RMSE by $94\%$ relative to single-keying with perfect strand recall and zero ghosts. Replacing median color recovery with weighted averaging (\emph{mean-color STM}, Table~\ref{tab:app_ablation}) matched joint STM in alpha across all regimes but raised recomposition RMSE by up to $16.9\%$ ($2.48$ to $2.90$ under \emph{Mild}), indicating that channel-wise median recovery suppresses single-view color bias.
+
+The ablation separates three effects. First, including $I_0$ improves robustness: classical triangulation from $I_1$--$I_2$ alone was the least accurate variant under perturbation, with $0.0870$ MAE under \emph{Severe} and $82.3\%$ veil punch-through under \emph{Extreme}, against $0.0487$ and $48.4\%$ for joint STM. Second, how $I_0$ is combined matters: pairwise STM attained the lowest translucent MAE across \emph{Mild}--\emph{Extreme} ($0.0191$ vs.\ $0.0260$ under \emph{Mild}), yet its consensus $1-\bar{\beta}$ estimator produced opaque ghost rates of $0.0055$--$0.0057$ inside the solid body under \emph{Severe} and \emph{Extreme}. In contrast, the three-view joint objective kept opaque ghosts at or below $0.0002$---more than an order of magnitude lower---already at equal weights $w=(1,1,1)$. Third, doubling the anchor weight from $w=(1,1,1)$ to $w=(2,1,1)$ lowered MAE by $15\%$, $18\%$, and $9\%$ under \emph{Mild}, \emph{Severe}, and \emph{Extreme}, recovering $39$--$75\%$ of the MAE gap to pairwise STM and raising strand recall (\eg, $0.648$ to $0.700$ under \emph{Severe}) without reintroducing ghosts. Under \emph{Extreme} perturbation, where edited alpha drops to $12\%$ alongside shift, blobs, and noise, the consistency gate rejects many corrupted veil pixels, capping all $I_0$-anchored gated variants at $0.484$ punch-through. The two shared-bias regimes barely separate the variants: the gate catches the inconsistent disc in all of them, and the gamut leaves little room for collinear drift on the pale synthetic veil.
+
+\begin{table}[t]
+  \centering
+  \scriptsize
+  \setlength{\tabcolsep}{3.5pt}
+  \renewcommand{\arraystretch}{0.86}
+  \resizebox{\columnwidth}{!}{%
+  \begin{tabular}{@{}lccccc@{}}
+    \toprule
+    Method & MAE $\downarrow$ & RMSE $\downarrow$ & Strand $\uparrow$ & Punch $\downarrow$ & Ghost $\downarrow$ \\
+    \midrule
+    Joint STM & \textbf{0.0022} & \textbf{0.77} & \textbf{1.000} & \textbf{0.000} & \textbf{0.0000} \\
+    Closed-form~\cite{levin2008closed} & 0.0559 & 10.92 & 0.932 & \textbf{0.000} & \textbf{0.0000} \\
+    U$^2$-Net~\cite{qin2020u2net} & 0.2174 & 12.66 & 0.005 & 0.989 & 0.0250 \\
+    IS-Net~\cite{qin2022dis,skytnt2022anime} & 0.2179 & 12.14 & 0.014 & 1.000 & 1.0000 \\
+    \bottomrule
+  \end{tabular}}
+  \caption{Single-image baselines on the four unperturbed synthetic scenes. Joint STM uses the source image $I_0$ plus two edited views; baselines use $I_0$ alone (closed-form additionally receives a trimap derived from $B_0$ and $\alpha_{\text{sk}}$).}
+  \label{tab:baselines_syn}
+\end{table}
+
+We then compared joint STM with single-image matting on the unperturbed scenes. Closed-form matting~\cite{levin2008closed} received a favorable trimap built from the measured screen: background within distance 12 of $B_0$, foreground at $\alpha_{\text{sk}} \ge 0.98$ eroded by two pixels, and unknown elsewhere. U$^2$-Net and illustration-tuned IS-Net ran without a trimap. Joint STM achieved the best score in every column of Table~\ref{tab:baselines_syn}. Closed-form matting was the strongest single-image competitor, preserving the veil and reaching $0.932$ strand recall, yet even with this screen-derived trimap its alpha MAE remained 25 times larger ($0.0559$ vs.\ $0.0022$) and its recomposition RMSE 14 times higher ($10.92$ vs.\ $0.77$). One RGB image cannot disambiguate foreground color from screen mixture, whereas the two edited views supply the missing constraint. U$^2$-Net segmented the body while dropping almost the entire veil ($0.989$ punch-through), and IS-Net returned a nearly empty mask on the abstract shapes. Because these networks target illustrated characters, we also evaluate them on real illustrations below.
+
+\subsection{Production Cases and Real-Asset Comparisons}
+\label{sec:real}
+
+\begin{table}[t]
+  \centering
+  \scriptsize
+  \setlength{\tabcolsep}{3.5pt}
+  \renewcommand{\arraystretch}{0.86}
+  \resizebox{\columnwidth}{!}{%
+  \begin{tabular}{@{}clccc@{}}
+    \toprule
+    Case & Translucent material & Reg.\ (P / Y) $\downarrow$ & Trans.\ cov. & Res.\ green $\downarrow$ \\
+    \midrule
+    A & Bridal veil, chiffon hem & 0.124 / 0.108 & 24.6\% & 0.032\% \\
+    B & White sheer curtain & 0.072 / 0.079 & 14.0\% & 0.041\% \\
+    C & Glass pitcher and water & 0.058 / 0.053 & 0.99\% & 0.029\% \\
+    D & Transparent umbrella & 0.078 / 0.071 & 0.97\% & 0.013\% \\
+    \bottomrule
+  \end{tabular}}
+  \caption{Four production cases solved with one shared STM parameter set (single-key rule). Reg.\ (P / Y): purple and yellow registration scores; Trans.\ cov.: estimated translucent pixel coverage; Res.\ green: residual green-screen pixel share.}
+  \label{tab:prod}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \begin{subfigure}[b]{0.48\columnwidth}
+    \centering
+    \includegraphics[height=2.95cm,keepaspectratio]{lily_wedding_source.png}
+    \caption{Case~A source}
+    \label{fig:caseA_src}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.48\columnwidth}
+    \centering
+    \includegraphics[height=2.95cm,keepaspectratio]{lily_wedding_result.png}
+    \caption{Case~A joint STM}
+    \label{fig:caseA_res}
+  \end{subfigure}
+  \caption{Case~A over four backdrops (white, gray, black, teal). The veil and chiffon hem stay continuous over black and transmit each backdrop cleanly.}
+  \label{fig:caseA}
+\end{figure}
+
+We applied joint STM with a single shared parameter set under the single-key candidate rule to four production illustrations (Cases~A--D). Table~\ref{tab:prod} reports registration scores, estimated translucent coverage, and residual green-screen pixels. All eight edited views passed registration with scores between $0.053$ and $0.124$, and residual screen contamination stayed at or below $0.041\%$ across all four materials. Although the bridal veil and chiffon hem of Case~A strongly transmit the green screen (Fig.~\ref{fig:caseA_src}), joint STM recovers a continuous translucent fabric that remains intact over black and transmits the white, gray, and teal backdrops (Fig.~\ref{fig:caseA_res}). Four-background composites for Cases~B (sheer curtain folds), C (glass vessel and water line), and D (umbrella canopy and ribs) appear in Appendix~\ref{app:cases}.
+
+\begin{table}[t]
+  \centering
+  \scriptsize
+  \setlength{\tabcolsep}{3.5pt}
+  \renewcommand{\arraystretch}{0.84}
+  \resizebox{\columnwidth}{!}{%
+  \begin{tabular}{@{}lcccc@{}}
+    \toprule
+    Asset and method & Surv.\ $\uparrow$ & Punch $\downarrow$ & Trans. & Green $\downarrow$ \\
+    \midrule
+    Veil, triangulation ($I_1$--$I_2$) & 0.992 & 0.008 & 0.309 & 11.2 \\
+    Veil, pairwise STM & 0.992 & 0.007 & 0.310 & \textbf{10.2} \\
+    Veil, joint STM, $w=(1,1,1)$ & 0.992 & 0.008 & 0.300 & 12.0 \\
+    Veil, joint STM, $w=(2,1,1)$ & 0.992 & 0.008 & 0.298 & 12.2 \\
+    Veil, single-key & 0.990 & 0.009 & 0.350 & 12.5 \\
+    Veil, closed-form~\cite{levin2008closed} & \textbf{0.995} & 0.004 & 0.084 & 33.4 \\
+    Veil, U$^2$-Net~\cite{qin2020u2net} & \textbf{0.995} & 0.004 & 0.016 & 41.1 \\
+    Veil, IS-Net~\cite{qin2022dis,skytnt2022anime} & \textbf{0.995} & \textbf{0.003} & 0.015 & 40.9 \\
+    \midrule
+    Umbrella, triangulation ($I_1$--$I_2$) & 0.980 & 0.018 & 0.271 & \textbf{1.7} \\
+    Umbrella, pairwise STM & 0.979 & 0.018 & 0.249 & 2.3 \\
+    Umbrella, joint STM, $w=(1,1,1)$ & 0.980 & 0.018 & 0.261 & 2.2 \\
+    Umbrella, joint STM, $w=(2,1,1)$ & 0.980 & 0.018 & 0.258 & 2.2 \\
+    Umbrella, single-key & 0.963 & 0.027 & 0.326 & 7.9 \\
+    Umbrella, closed-form~\cite{levin2008closed} & 0.985 & 0.010 & 0.034 & 27.5 \\
+    Umbrella, U$^2$-Net~\cite{qin2020u2net} & \textbf{0.996} & \textbf{0.003} & 0.032 & 27.6 \\
+    Umbrella, IS-Net~\cite{qin2022dis,skytnt2022anime} & 0.987 & 0.010 & 0.032 & 27.5 \\
+    \bottomrule
+  \end{tabular}}
+  \caption{Real veil and umbrella test assets (separate from Cases~A--D), measured on pixels with $\alpha_{\text{sk}} \in [0.12, 0.82]$. Bold marks the best value in each directional column ($\uparrow$/$\downarrow$) within each asset. Survival and punch-through also reward opaque cutouts, so they must be read together with transmission and green excess.}
+  \label{tab:real}
+  \vspace{-6pt}
+\end{table}
+
+To compare against single-image baselines on in-domain illustrations, we evaluated two separate test assets---a bridal veil and a transparent umbrella---whose edited views come from the disclosed Gemini editor. Table~\ref{tab:real} reports the four alpha-estimator variants together with the single-key baseline and the three single-image baselines. Because the readings are restricted to pixels that single-keying already keeps semi-transparent, they compare how each method renders the retained layer, not whether it recovers pixels that single-keying removed.
+
+On both assets, the single-image baselines achieved the highest survival ($0.985$--$0.996$), yet their transmission dropped to $0.015$--$0.084$ and their green excess rose to $27.5$--$41.1$. They retain the silhouette by solving the veil as a nearly opaque green sheet, as Fig.~\ref{fig:teaser}(e) shows on the gray panel. Joint STM transmitted $0.258$--$0.298$ of the backdrop---$3.5$--$20\times$ higher on the veil ($0.298$ vs.\ $0.015$--$0.084$) and $7.6$--$8.1\times$ higher on the umbrella ($0.258$ vs.\ $0.032$--$0.034$)---with green excess of $12.2$ on the veil and $2.2$ on the umbrella (at least $2.7\times$ lower than the baselines on each asset). Relative to single-key, joint STM raised umbrella survival from $0.963$ to $0.980$ and cut its green excess from $7.9$ to $2.2$. On the veil mask $\alpha_{\text{sk}} \in [0.12, 0.82]$, aggregate green excess stays close to single-key ($12.2$ vs.\ $12.5$), whereas the close-up on the veil train in Fig.~\ref{fig:teaser}(e) shows cleaner local neutral-gray transmission. The four alpha-estimator variants differ by at most $0.001$ in survival and $2.0$ in green excess on these clean edits, so Table~\ref{tab:synthetic} provides the discriminative stress test among them.
+
+\subsection{Background-Plate Ablation and Visual Inspection}
+\label{sec:plate}
+
+Finally, we examined why the background-plate variant of Table~\ref{tab:transfer} remains disabled by default despite its more linear transfer curve on flat strips. Visual inspection of the portrait from Table~\ref{tab:audit} composited over a diagnostic magenta backdrop $[255, 0, 255]$ revealed shortened flyaway hair and faint magenta bleed into the pale shirt when the plate is enabled (Fig.~\ref{fig:plate}).
+
+\begin{table}[t]
+  \centering
+  \scriptsize
+  \setlength{\tabcolsep}{3.5pt}
+  \resizebox{\columnwidth}{!}{%
+  \begin{tabular}{@{}lcccc@{}}
+    \toprule
+    Background plate & Dark hair $\uparrow$ & Cloth bleed $\downarrow$ & Shift $\downarrow$ & Ghost $\downarrow$ \\
+    \midrule
+    Disabled (default) & 6,460 & --- & --- & \textbf{0.0000} \\
+    Enabled & \textbf{6,462} & 3.26\% (of 73,984) & 1.76 & 0.0007 \\
+    \bottomrule
+  \end{tabular}}
+  \caption{Background-plate ablation on the portrait composited over magenta. Stable hair counts and a sub-0.1\% ghost rate obscure shortened hair tips and subtle shirt bleed visible in Fig.~\ref{fig:plate}.}
+  \label{tab:plate}
+  \vspace{-4pt}
+\end{table}
+
+\begin{figure}[t]
+  \centering
+  \begin{subfigure}[b]{0.44\columnwidth}
+    \centering
+    \includegraphics[height=2.10cm,keepaspectratio]{plate_off_magenta_crop.png}
+    \caption{Plate disabled (default)}
+    \label{fig:plate_off}
+  \end{subfigure}\hspace{6pt}
+  \begin{subfigure}[b]{0.44\columnwidth}
+    \centering
+    \includegraphics[height=2.10cm,keepaspectratio]{plate_on_magenta_crop.png}
+    \caption{Plate enabled}
+    \label{fig:plate_on}
+  \end{subfigure}
+  \vspace{-4pt}
+  \caption{Background-plate ablation over magenta $[255,0,255]$. (a)~The default keeps flyaway hair tips with a thin green rim. (b)~Enabling the plate reduces the rim but shortens hair tips and bleeds into the pale shirt (Table~\ref{tab:plate}).}
+  \label{fig:plate}
+  \vspace{-5pt}
+\end{figure}
+
+Table~\ref{tab:plate} quantifies these defects on the same portrait. Dark-hair support counts pixels with luminance below 60 and distance to magenta above 100. On bright shirt pixels ($R, G > 200$, $B > 185$, luminance $> 190$, screen distance $> 120$), cloth bleed is the share whose RGB distance to magenta drops by more than 30 when the plate is enabled, and shift is the mean drop in that distance in 8-bit units. Ghost is the fraction of those same shirt pixels with predicted $\alpha < 0.95$.
+
+Raw pixel counts and visual quality diverge here: dark-hair support changed by only two pixels ($6{,}460$ to $6{,}462$) and the interior ghost rate stayed below one pixel in a thousand ($0.0007$), yet visual inspection caught fine-hair shortening (Fig.~\ref{fig:plate_on} vs.\ Fig.~\ref{fig:plate_off}) and pale-cloth bleed on $3.26\%$ of $73{,}984$ shirt pixels. Because enabling the local plate introduces visible hair-tip erosion and pale-cloth bleed that aggregate counts hide, we keep the background plate disabled by default.
+
+%%%%%%%%% 5. CONCLUSION
+\section{Conclusion}
+\label{sec:conclusion}
+
+We have presented Synthetic Triangulation Matting (STM), a multi-observation method that brings triangulation to single-screen translucent assets without physical reshooting. STM pairs the original screen image with two measured edited views under similarity registration, residual consistency gating, and a weighted joint objective ($w=(2,1,1)$). On synthetic benchmarks, joint STM mitigates the step-like failure of the single-key baseline, reducing alpha MAE by $99\%$ relative to single-keying and achieving $25$-fold lower alpha MAE than trimap-assisted closed-form matting. Under identical gates, the three-view joint objective suppresses opaque ghosts by more than an order of magnitude relative to pairwise consensus estimation, and doubling the anchor weight on the original image further lowers alpha MAE by $9$--$18\%$ under perturbed edits. On real translucent assets, STM preserves background transmission where single-image baselines produce opaque green sheets. Our edit-fidelity audit shows that the editor can preserve edges while repainting interiors, so structure checks and ghost-sensitive gating are both required. Three limitations define future work. Foreground regions matching the screen color family remain unidentifiable across recolors; under the single-key candidate rule, STM only revises pixels inside the baseline support; and our real-asset evaluation uses one disclosed editor and a small set of assets, which motivates an end-to-end benchmark with ground-truth alpha, multiple editors, and real photographs with reflection and refraction.
+
+\FloatBarrier
+\clearpage
+%%%%%%%%% REFERENCES
+{
+    \small
+    \emergencystretch=1.5em
+    \bibliographystyle{ieeenat_fullname}
+    \bibliography{references}
+}
+
+%%%%%%%%% APPENDIX (SELF-CONTAINED FOR ARXIV)
+\clearpage
+\appendix
+\setcounter{table}{0}
+\setcounter{figure}{0}
+\renewcommand{\thetable}{S\arabic{table}}
+\renewcommand{\thefigure}{S\arabic{figure}}
+
+\section{Solver Constants and Baseline Parameters}
+\label{app:solver}
+
+\noindent\textbf{Single-Key Baseline.}
+All experiments use the same deterministic single-key baseline with default options:
+\begin{itemize}
+  \raggedright
+  \item Keying thresholds: \texttt{mode=auto}, \texttt{tolerance=65}, \texttt{softness=45}, \texttt{shrink=8}, \texttt{despill=72};
+  \item Interior \& multi-key guards: \texttt{residualAlpha=0}, \texttt{protectInterior=true}, \texttt{trustAlpha=0.8}, \texttt{maxKeys=8}.
+\end{itemize}
+
+\vspace{2pt}
+\noindent\textbf{Three-Level Similarity Registration.}
+Each edited view $I_k$ ($k \in \{1,2\}$) is aligned to $I_0$ by deterministic coarse-to-fine grid search over $(dx, dy, s, \theta)$ with step sizes:
+\begin{itemize}
+  \item Level~1: translation $\pm 12$\,px, scale $\pm 0.025$, rotation $\pm 1.5^\circ$;
+  \item Level~2: translation $\pm 4$\,px, scale $\pm 0.008$, rotation $\pm 0.5^\circ$;
+  \item Level~3: translation $\pm 1$\,px, scale $\pm 0.002$, rotation $\pm 0.15^\circ$.
+\end{itemize}
+
+\vspace{2pt}
+\noindent\textbf{Physical Alpha Floor for Conservative Fallback.}
+For non-opaque pixels that fall back to $\alpha_{\text{sk}}$, direct compositing inversion can overshoot $[0,255]^3$ when $\alpha_{\text{sk}}$ is underestimated. STM computes the channel-wise physical lower bound:
+\begin{equation}
+  \alpha_{\text{floor}}(I_0, B_0) = \operatorname{clip}_{[0,1]}\!\left(\max_{c \in \{R,G,B\}} \max\!\Bigl(\ell_c^{-},\, \ell_c^{+}\Bigr)\right),
+\end{equation}
+where $\ell_c^{-} = 1 - I_{0,c}/B_{0,c}$ when $B_{0,c} > 0$ (else $0$), and $\ell_c^{+} = (I_{0,c} - B_{0,c})/(255 - B_{0,c})$ when $B_{0,c} < 255$ (else $0$). Fallback colors are inverted using $\alpha = \max(\alpha_{\text{sk}}, \alpha_{\text{floor}})$.
+
+\section{Prompt Example and Perturbation Schedules}
+\label{app:prompts}
+
+\noindent\textbf{Filled Prompt Example.}
+For the purple screen recolor of the bridal veil asset, \texttt{gemini-3.1-flash-image-preview} receives $I_0$ and:
+\emph{``Edit the pixels of the attached source image directly. Do not redraw or reinterpret it. Keep every foreground element at the same coordinates with the same shape, color, and texture as the source. Preserve the existing transparency and boundaries of the bridal veil and sheer fabric; wherever the green showed through, the new background must show through at the same transparency. Change one thing only: replace every green background pixel with a perfectly uniform solid purple \#7E20FF. Add no shadow, glow, gradient, texture, prop, text, or watermark. Return the same composition as a fully opaque PNG.''}
+For the yellow view, ``purple \#7E20FF'' is replaced by ``yellow \#FFFF00''.
+
+\vspace{2pt}
+\noindent\textbf{Synthetic Perturbation Schedules.}
+Table~\ref{tab:app_pert} lists the exact perturbation parameters applied to the two edited views ($I_1, I_2$) in Sec.~\ref{sec:synthetic}; $I_0$ is always unperturbed.
+
+\begin{table}[t]
+  \centering
+  \scriptsize
+  \setlength{\tabcolsep}{3pt}
+  \renewcommand{\arraystretch}{0.95}
+  \resizebox{\columnwidth}{!}{%
+  \begin{tabular}{@{}lcccl@{}}
+    \toprule
+    Regime & $\alpha$ & Noise & Shift & Local blob / disc \\
+    \midrule
+    None & $1.00$ & $0$ & $0$\,px & None \\
+    Mild & $0.80$ & $\pm 2$ & $0$\,px & None \\
+    Severe & $0.55$ & $\pm 4$ & $1$\,px & Blob ($r{=}36$, $\Delta\text{RGB}{=}[{+}18,{-}12,{+}14]$) \\
+    Extreme & $0.12$ & $\pm 4$ & $1$\,px & Blob ($r{=}36$, $\Delta\text{RGB}{=}[{+}18,{-}12,{+}14]$) \\
+    Shared disc & $1.00$ & $0$ & $0$\,px & Veil disc ($r{=}72$) scaled to $0.12\alpha$ \\
+    Along-step & $1.00$ & $0$ & $0$\,px & Gamut shift along $(B_0{-}B_k)$ in $r{=}72$ disc \\
+    \bottomrule
+  \end{tabular}}
+  \caption{Exact synthetic perturbation schedules applied to the two edited views across all four $512 \times 640$ scenes (radii $r$ in pixels).}
+  \label{tab:app_pert}
+\end{table}
+
+\section{Complete Synthetic Ablation Results}
+\label{app:ablation}
+
+Table~\ref{tab:app_ablation} supplements Table~\ref{tab:synthetic} with all unperturbed (\emph{None}) estimator rows and the full \emph{mean-color STM} ablation across all six perturbation regimes.
+
+\begin{table*}[t]
+  \centering
+  \footnotesize
+  \setlength{\tabcolsep}{5pt}
+  \renewcommand{\arraystretch}{0.92}
+  \begin{tabular}{@{}llccccc@{}}
+    \toprule
+    Perturbation & Method & Alpha MAE $\downarrow$ & Recomp.\ RMSE $\downarrow$ & Strand recall $\uparrow$ & Veil punch-through $\downarrow$ & Opaque ghost rate $\downarrow$ \\
+    \midrule
+    None & Triangulation ($I_1$--$I_2$) & 0.0023 & 0.77 & 1.000 & 0.000 & 0.0000 \\
+    None & Pairwise STM & 0.0023 & 0.77 & 1.000 & 0.000 & 0.0000 \\
+    None & Joint STM, $w=(1,1,1)$ & 0.0022 & 0.77 & 1.000 & 0.000 & 0.0000 \\
+    None & Joint STM, $w=(2,1,1)$ & 0.0022 & 0.77 & 1.000 & 0.000 & 0.0000 \\
+    None & Mean-color STM & 0.0022 & 0.81 & 1.000 & 0.000 & 0.0000 \\
+    \midrule
+    Mild & Mean-color STM & 0.0260 & 2.90 & 0.998 & 0.000 & 0.0000 \\
+    Severe & Mean-color STM & 0.0487 & 6.67 & 0.700 & 0.007 & 0.0002 \\
+    Extreme & Mean-color STM & 0.1199 & 10.10 & 0.187 & 0.484 & 0.0000 \\
+    Shared disc & Mean-color STM & 0.0312 & 3.21 & 1.000 & 0.149 & 0.0000 \\
+    Along-step bias & Mean-color STM & 0.0077 & 2.55 & 1.000 & 0.000 & 0.0000 \\
+    \bottomrule
+  \end{tabular}
+  \caption{Supplementary synthetic benchmark rows under the screen-distance candidate rule: all unperturbed (\emph{None}) variants and the full \emph{mean-color STM} ablation (matching Joint STM $w=(2,1,1)$ in alpha while increasing recomposition RMSE by up to 16.9\% under \emph{Mild}).}
+  \label{tab:app_ablation}
+\end{table*}
+
+\section{Additional Qualitative Results (Cases~B--D)}
+\label{app:cases}
+
+Figure~\ref{fig:app_cases} presents the four-background joint STM composites (white, gray, black, and teal) for the remaining three production cases from Table~\ref{tab:prod}: Case~B (white sheer curtain), Case~C (glass pitcher and water), and Case~D (transparent umbrella).
+
+\begin{figure*}[t]
+  \centering
+  \begin{subfigure}[b]{0.315\textwidth}
+    \centering
+    \includegraphics[height=5.0cm,keepaspectratio]{caseB_curtain_result.png}
+    \caption{Case~B: White sheer curtain}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.315\textwidth}
+    \centering
+    \includegraphics[height=5.0cm,keepaspectratio]{caseC_glass_result.png}
+    \caption{Case~C: Glass pitcher and water}
+  \end{subfigure}\hfill
+  \begin{subfigure}[b]{0.315\textwidth}
+    \centering
+    \includegraphics[height=5.0cm,keepaspectratio]{caseD_umbrella_result.png}
+    \caption{Case~D: Transparent umbrella}
+  \end{subfigure}
+  \caption{Four-background joint STM composites (white, gray, black, teal) for production Cases~B, C, and D from Table~\ref{tab:prod}, all solved with the same shared parameter set under the single-key candidate rule.}
+  \label{fig:app_cases}
+\end{figure*}
+
+\end{document}

@@ -1,0 +1,47 @@
+% Additional packages and layout helpers for arXiv preprint (CVPR two-column format)
+\usepackage{iftex}
+\ifXeTeX
+  % Use open-source TeX Gyre Termes OTF when previewing with XeTeX/Tectonic;
+  % arXiv's pdfLaTeX ignores this branch and uses cvpr.sty's native times package.
+  \usepackage{fontspec}
+  \setmainfont{texgyretermes}[
+    Extension = .otf,
+    UprightFont = *-regular,
+    BoldFont = *-bold,
+    ItalicFont = *-italic,
+    BoldItalicFont = *-bolditalic,
+  ]
+\fi
+
+\usepackage{microtype}
+\usepackage{multirow}
+\usepackage{array}
+\usepackage{placeins}
+
+\graphicspath{{figures/}{./}}
+
+% Prevent hyphenation in section/subsection headings while preserving cvpr.sty spacing & fonts
+\makeatletter
+\def\cvprsection{\@startsection {section}{1}{\z@}
+   {-10pt plus -2pt minus -2pt}{7pt} {\raggedright\large\bf}}
+\def\cvprsubsection{\@startsection {subsection}{2}{\z@}
+   {-8pt plus -2pt minus -2pt}{5pt} {\raggedright\elvbf}}
+\def\cvprsubsubsection{\@startsection {subsubsection}{3}{\z@}
+   {-6pt plus -2pt minus -2pt}{3pt} {\raggedright\tenbf}}
+\makeatother
+
+% Compact itemized lists aligned with CVPR style
+\setlist[itemize]{leftmargin=1.15em, itemsep=1pt, topsep=2pt, parsep=0pt}
+
+% Clean caption and float spacing
+\captionsetup{font=small, skip=4pt}
+\captionsetup[sub]{font=footnotesize, skip=2pt, belowskip=2pt}
+\setlength{\textfloatsep}{7pt plus 1.5pt minus 1.5pt}
+\setlength{\dbltextfloatsep}{8pt plus 1.5pt minus 1.5pt}
+\setlength{\floatsep}{5pt plus 1.5pt minus 1.5pt}
+\setlength{\dblfloatsep}{6pt plus 1.5pt minus 1.5pt}
+\renewcommand{\topfraction}{0.92}
+\renewcommand{\dbltopfraction}{0.92}
+\renewcommand{\textfraction}{0.06}
+\renewcommand{\floatpagefraction}{0.75}
+\renewcommand{\dblfloatpagefraction}{0.75}
