@@ -1,31 +1,4 @@
-<div align="center">
-
-# Synthetic Triangulation Matting for Translucent Color-Key Assets
-
-**Muting Wang**<sup>1,6</sup> &nbsp;&middot;&nbsp; **Yicheng Xu**<sup>1,5</sup> &nbsp;&middot;&nbsp; **Jiayin Chen**<sup>2,1,3,4</sup>
-
-<sub>
-<sup>1</sup>Miyang Technology (Shanghai) Co., Ltd. &nbsp;|&nbsp;
-<sup>2</sup>Key Laboratory of System Software (CAS) &nbsp;|&nbsp;
-<sup>3</sup>Institute of Software, CAS &nbsp;|&nbsp;
-<sup>4</sup>UCAS &nbsp;|&nbsp;
-<sup>5</sup>Shanghai Jiao Tong University &nbsp;|&nbsp;
-<sup>6</sup>Tianjin University
-</sub>
-
-<br><br>
-
-[![arXiv](https://img.shields.io/badge/arXiv-2612.02063-b31b1b.svg?style=for-the-badge&logo=arxiv&logoColor=white)](https://arxiv.org/abs/2612.02063)
-[![Project Page](https://img.shields.io/badge/Project_Page-Interactive_Demo-1f6f78.svg?style=for-the-badge&logo=googlechrome&logoColor=white)](https://miyang-ai.github.io/synthetic-triangulation-matting/)
-[![Hugging Face Papers](https://img.shields.io/badge/Hugging_Face-Papers-FFD21E.svg?style=for-the-badge&logo=huggingface&logoColor=black)](https://huggingface.co/papers/2612.02063)
-[![PDF](https://img.shields.io/badge/Paper-PDF-2b2d42.svg?style=for-the-badge&logo=adobeacrobatreader&logoColor=white)](https://arxiv.org/pdf/2612.02063)
-[![CI](https://img.shields.io/github/actions/workflow/status/miyang-ai/synthetic-triangulation-matting/ci.yml?style=for-the-badge&label=CI)](https://github.com/miyang-ai/synthetic-triangulation-matting/actions/workflows/ci.yml)
-
-</div>
-
-<p align="center">
-  <img src="assets/teaser_banner.png" alt="Synthetic Triangulation Matting Teaser" width="100%">
-</p>
+# Synthetic Triangulation Matting
 
 ## AI Skill — start here
 
@@ -37,7 +10,7 @@ solving the consistency-gated joint alpha matte, inspecting the four-backdrop
 preview and JSON sidecar, and returning verified outputs. The skill never calls
 paid external image editors without explicit user approval.
 
-Canonical repository:
+Install it from the canonical repository:
 
 ```text
 https://github.com/miyang-ai/synthetic-triangulation-matting
@@ -49,17 +22,34 @@ Direct skill URL:
 https://raw.githubusercontent.com/miyang-ai/synthetic-triangulation-matting/main/skills/stm-matting/SKILL.md
 ```
 
----
-
 Reference implementation of **Synthetic Triangulation Matting (STM)**, MIYANG's
-multi-observation matting workflow for recovering clean translucent alpha mattes
-(veils, glassware, sheer fabrics, transparent umbrellas) from single uniform
-color-key assets without physical reshooting.
+multi-observation workflow for recovering translucent alpha mattes (veils,
+glassware, sheer fabrics, transparent umbrellas) from a single uniform color-key
+asset without physical reshooting.
 
-- [Explore the interactive before/after translucent sliders →](https://miyang-ai.github.io/synthetic-triangulation-matting/)
-- [Read the paper on arXiv (2612.02063) →](https://arxiv.org/abs/2612.02063)
-- [Experience MIYANG creative workflows with Alice →](https://alice.miyang.cn/)
-- [Visit the MIYANG official website →](https://miyang.cn/)
+[Try the interactive before/after sliders on the project page →](https://miyang-ai.github.io/synthetic-triangulation-matting/)
+
+[Experience STM with Alice (Apps → Cut-out → Pro cut-out) →](https://alice.fans/app/cutout)
+
+[Read the paper on arXiv (2612.02063) →](https://arxiv.org/abs/2612.02063)
+
+[Visit the MIYANG official website →](https://miyang.cn/)
+
+A single color-key image gives three equations per pixel but a translucent pixel
+has four unknowns, so a chroma key can only guess where on the solution curve each
+pixel lies. STM asks an instruction-guided image editor to recolor only the screen,
+twice, and solves the three observations jointly:
+
+- **Two controlled recolorings**: the uniform green screen is replaced with purple
+  (`#7E20FF`) and yellow (`#FFFF00`). Realized screen colors are measured from the
+  image borders, never trusted from the prompt.
+- **Global registration and residual gating**: misaligned views are rejected as a
+  whole; pixels the editor repainted are detected from the residual orthogonal to
+  the screen-color difference and lose their weight.
+- **Anchored joint solve with conservative fallback**: the original image keeps
+  double weight, `w = (2, 1, 1)`, so the editors cannot jointly erase a veil that is
+  visible in the source. Any rejected view or pixel falls back to the single-key
+  baseline, so a failure is never worse than the current pipeline.
 
 > [!IMPORTANT]
 > This is a research implementation, not a universal matting solver. Registration
@@ -67,11 +57,67 @@ color-key assets without physical reshooting.
 > `stm-matting audit` and visually inspect the four-backdrop preview before
 > accepting an output.
 
----
+## Before / after
+
+These are the five assets used by the
+[interactive project page](https://miyang-ai.github.io/synthetic-triangulation-matting/).
+The left image is the original green-screen source; the right image is the Joint
+STM matte composited over black. Open an image to inspect it at native resolution.
+
+### Bridal veil and chiffon hem · Case A
+
+| Before | After |
+| --- | --- |
+| [![Bridal veil green-screen source](https://raw.githubusercontent.com/miyang-ai/synthetic-triangulation-matting/main/assets/slider/caseA_src.jpg)](https://github.com/miyang-ai/synthetic-triangulation-matting/blob/main/assets/slider/caseA_src.jpg) | [![Bridal veil Joint STM over black](https://raw.githubusercontent.com/miyang-ai/synthetic-triangulation-matting/main/assets/slider/caseA_black.jpg)](https://github.com/miyang-ai/synthetic-triangulation-matting/blob/main/assets/slider/caseA_black.jpg) |
+
+Translucent coverage 24.6%, registration scores 0.124 / 0.108 (purple / yellow),
+residual green 0.032%.
+
+### Watercolor bridal veil · Table 6
+
+| Before | After |
+| --- | --- |
+| [![Watercolor veil green-screen source](https://raw.githubusercontent.com/miyang-ai/synthetic-triangulation-matting/main/assets/slider/veil_src.jpg)](https://github.com/miyang-ai/synthetic-triangulation-matting/blob/main/assets/slider/veil_src.jpg) | [![Watercolor veil Joint STM over black](https://raw.githubusercontent.com/miyang-ai/synthetic-triangulation-matting/main/assets/slider/veil_black.jpg)](https://github.com/miyang-ai/synthetic-triangulation-matting/blob/main/assets/slider/veil_black.jpg) |
+
+Single-image baselines keep only 0.015–0.084 transmission with 33.4–41.1 green
+excess. Joint STM keeps 0.298 transmission and 12.2 green excess.
+
+### Transparent vinyl umbrella · Table 6
+
+| Before | After |
+| --- | --- |
+| [![Umbrella green-screen source](https://raw.githubusercontent.com/miyang-ai/synthetic-triangulation-matting/main/assets/slider/umbrella_src.jpg)](https://github.com/miyang-ai/synthetic-triangulation-matting/blob/main/assets/slider/umbrella_src.jpg) | [![Umbrella Joint STM over black](https://raw.githubusercontent.com/miyang-ai/synthetic-triangulation-matting/main/assets/slider/umbrella_black.jpg)](https://github.com/miyang-ai/synthetic-triangulation-matting/blob/main/assets/slider/umbrella_black.jpg) |
+
+Baselines turn the canopy into an opaque green sheet (transmission 0.032–0.034,
+green excess 27.5–27.6). Joint STM reaches 0.258 transmission and 2.2 green excess.
+
+### Glass vase, water, and tumbler
+
+| Before | After |
+| --- | --- |
+| [![Glassware green-screen source](https://raw.githubusercontent.com/miyang-ai/synthetic-triangulation-matting/main/assets/slider/glass_src.jpg)](https://github.com/miyang-ai/synthetic-triangulation-matting/blob/main/assets/slider/glass_src.jpg) | [![Glassware Joint STM over black](https://raw.githubusercontent.com/miyang-ai/synthetic-triangulation-matting/main/assets/slider/glass_black.jpg)](https://github.com/miyang-ai/synthetic-triangulation-matting/blob/main/assets/slider/glass_black.jpg) |
+
+### Sheer sleeve portrait · Table 2
+
+| Before | After |
+| --- | --- |
+| [![Portrait green-screen source](https://raw.githubusercontent.com/miyang-ai/synthetic-triangulation-matting/main/assets/slider/girl_src.jpg)](https://github.com/miyang-ai/synthetic-triangulation-matting/blob/main/assets/slider/girl_src.jpg) | [![Portrait Joint STM over black](https://raw.githubusercontent.com/miyang-ai/synthetic-triangulation-matting/main/assets/slider/girl_black.jpg)](https://github.com/miyang-ai/synthetic-triangulation-matting/blob/main/assets/slider/girl_black.jpg) |
+
+The source used in Figure 1 and the edit-fidelity audit (registration 0.048 /
+0.044, edge F1 0.939 / 0.957).
+
+### Additional production assets over four backdrops
+
+The same parameter set, composited over white, gray, black, and teal (Table 5 and
+Appendix D).
+
+| Sheer curtain | Glass pitcher | Transparent umbrella |
+| --- | --- | --- |
+| [![Sheer curtain over four backdrops](https://raw.githubusercontent.com/miyang-ai/synthetic-triangulation-matting/main/assets/cases/caseB_curtain.jpg)](https://github.com/miyang-ai/synthetic-triangulation-matting/blob/main/assets/cases/caseB_curtain.jpg) | [![Glass pitcher over four backdrops](https://raw.githubusercontent.com/miyang-ai/synthetic-triangulation-matting/main/assets/cases/caseC_glass.jpg)](https://github.com/miyang-ai/synthetic-triangulation-matting/blob/main/assets/cases/caseC_glass.jpg) | [![Transparent umbrella over four backdrops](https://raw.githubusercontent.com/miyang-ai/synthetic-triangulation-matting/main/assets/cases/caseD_umbrella.jpg)](https://github.com/miyang-ai/synthetic-triangulation-matting/blob/main/assets/cases/caseD_umbrella.jpg) |
 
 ## Installation
 
-Requires **Node.js 20+**.
+Node.js 20 or newer is required.
 
 ```bash
 git clone https://github.com/miyang-ai/synthetic-triangulation-matting.git
@@ -80,35 +126,32 @@ npm install
 npm test
 ```
 
-You can also link the CLI globally:
+To put the CLI on your path:
 
 ```bash
 npm link
 stm-matting --help
 ```
 
----
+## Quick start
 
-## CLI Usage
+STM needs the original green-screen image `I_0` and two recolored views. Prompt any
+instruction-guided image editor twice, each time from the **original** `I_0`,
+to recolor only the uniform screen to purple (`#7E20FF`) and to yellow
+(`#FFFF00`). Prompt templates and verification rules are in
+[`docs/RECOLORING.md`](docs/RECOLORING.md).
 
-### 1. Generate two recolored views (`I_1`, `I_2`)
-
-Prompt any instruction-guided image editing model twice from the **original**
-green-screen image `I_0` to recolor only the uniform screen to purple (`#7E20FF`)
-and yellow (`#FFFF00`). Exact prompt templates and verification rules are
-documented in [`docs/RECOLORING.md`](docs/RECOLORING.md).
-
-### 2. Audit edit fidelity and ghost risk (Table 2)
+Audit each edit for registration, structure preservation, and ghost risk:
 
 ```bash
-node src/cli.js audit --source source_green.png --edit view_purple.png --label purple
-node src/cli.js audit --source source_green.png --edit view_yellow.png --label yellow
+stm-matting audit --source source_green.png --edit view_purple.png --label purple
+stm-matting audit --source source_green.png --edit view_yellow.png --label yellow
 ```
 
-### 3. Solve a translucent RGBA matte with four-backdrop preview
+Solve the translucent RGBA matte:
 
 ```bash
-node src/cli.js solve \
+stm-matting solve \
   --source source_green.png \
   --view1 view_purple.png \
   --view2 view_yellow.png \
@@ -117,25 +160,33 @@ node src/cli.js solve \
   --report output/report.json
 ```
 
-All ablation modes from the paper are supported via flags:
+The output directory contains:
+
+- the RGBA matte;
+- a 2×2 preview over white, gray, black, and teal for visual inspection;
+- a JSON report with measured screen colors, registration scores, the share of
+  pixels solved jointly, and whether the single-key fallback was triggered.
+
+If a view fails registration, the solver falls back to the single-key baseline
+for the whole image and reports it; it does not silently deliver a worse matte.
+
+The ablations from the paper are available as flags:
 
 ```bash
-# Equal-weight joint objective w=(1,1,1), pairwise consensus, I1-I2 triangulation, or mean-color
-node src/cli.js solve --source I0.png --view1 I1.png --view2 I2.png --output out.png --weights 1,1,1
-node src/cli.js solve --source I0.png --view1 I1.png --view2 I2.png --output out.png --ablation pair-alpha
-node src/cli.js solve --source I0.png --view1 I1.png --view2 I2.png --output out.png --ablation pair-12
-node src/cli.js solve --source I0.png --view1 I1.png --view2 I2.png --output out.png --ablation mean-color
+stm-matting solve --source I0.png --view1 I1.png --view2 I2.png --output out.png --weights 1,1,1
+stm-matting solve --source I0.png --view1 I1.png --view2 I2.png --output out.png --ablation pair-alpha
+stm-matting solve --source I0.png --view1 I1.png --view2 I2.png --output out.png --ablation pair-12
+stm-matting solve --source I0.png --view1 I1.png --view2 I2.png --output out.png --ablation mean-color
 ```
 
-### 4. Reproduce the synthetic ground-truth benchmark (Table 3)
+Reproduce the synthetic ground-truth benchmark (Table 3):
 
 ```bash
 npm run benchmark
-# or select a subset of perturbations:
-node src/cli.js benchmark --perturbations none,mild,strong --output ./tmp/bench
+stm-matting benchmark --perturbations none,mild,strong --output ./tmp/bench
 ```
 
----
+Without `npm link`, replace `stm-matting` with `node src/cli.js`.
 
 ## JavaScript API
 
@@ -156,62 +207,31 @@ const { report } = await solveThreeBackgroundFiles({
 console.log(report.appliedRatio, report.fallbackTriggered)
 ```
 
-Public modules exported by `@miyang-ai/stm-matting`:
+Individual modules are also public:
 
-- `src/solver.js` — three-view weighted joint solver, bilateral smoothing, median color recovery, and four-backdrop preview renderer
-- `src/chroma-core.cjs` — deterministic single-key baseline, border screen measurement, and three-level similarity registration
-- `src/audit.js` — structure-preservation (Sobel Edge F1, 7×7 local SSIM, band erasure) and ghost-detection audit
-- `src/benchmark.js` — procedural 4-scene × 6-perturbation synthetic GT benchmark
+- `src/solver.js`: three-view weighted joint solver, bilateral smoothing, median
+  color recovery, and four-backdrop preview renderer
+- `src/chroma-core.cjs`: single-key baseline, border screen measurement, and
+  three-level similarity registration
+- `src/audit.js`: structure preservation (Sobel edge F1, 7×7 local SSIM, band
+  erasure) and ghost detection
+- `src/benchmark.js`: procedural 4-scene × 6-perturbation synthetic benchmark
 
----
-
-## Pipeline Overview
-
-<p align="center">
-  <img src="assets/pipeline.png" alt="STM Pipeline Overview" width="100%">
-</p>
-
-STM executes four deterministic stages (4.8 s for a `768 × 1376` asset on a single Apple Silicon laptop CPU core, excluding the two editor calls):
-
-1. **Controlled Screen Measurement** — Measure realized screen colors $B_0, B_1, B_2$ directly from image borders instead of trusting requested hex codes.
-2. **Global Similarity Registration** — Align edited views $(I_1, I_2)$ to $I_0$ over opaque high-gradient samples; reject misaligned views globally.
-3. **Per-Pixel Residual Consistency Gating** — Project color steps $(I_0 - I_k)$ onto $\Delta B_k = B_0 - B_k$ to isolate local foreground repainting and opaque-interior ghosts.
-4. **Weighted Joint Alpha Recovery & Conservative Fallback** — Minimize $\sum_{i \in \{0,1,2\}} w_i \|I_i - \alpha F - (1-\alpha)B_i\|_2^2$ with anchor weights $w=(2,1,1)$, apply confidence-weighted bilateral smoothing, and recover $F$ via channel-wise median. Any rejected view or pixel falls back conservatively to the single-key baseline above the physical alpha floor.
-
-See [`docs/ALGORITHM.md`](docs/ALGORITHM.md) for the complete mathematical specification, [`docs/RECOLORING.md`](docs/RECOLORING.md) for controlled recoloring prompts, and [`docs/LIMITATIONS.md`](docs/LIMITATIONS.md) before interpreting reported scores.
-
----
-
-## Key Results
-
-### Single-Image Baselines on Unperturbed Synthetic Scenes (Table 4)
-
-| Method | Alpha MAE ↓ | Recomp. RMSE ↓ | Strand Recall ↑ | Veil Punch-Through ↓ | Opaque Ghost Rate ↓ |
-| :--- | :---: | :---: | :---: | :---: | :---: |
-| **Joint STM, `w=(2,1,1)`** | **0.0022** | **0.77** | **1.000** | **0.000** | **0.0000** |
-| Closed-form Matting (with screen trimap) | 0.0559 | 10.92 | 0.932 | **0.000** | **0.0000** |
-| Single-key baseline | 0.2023 | 12.57 | 0.000 | 0.853 | **0.0000** |
-| U²-Net | 0.2174 | 12.66 | 0.005 | 0.989 | 0.0250 |
-| IS-Net (illustration-tuned) | 0.2179 | 12.14 | 0.014 | 1.000 | 1.0000 |
-
-### Real Translucent Assets (Table 6)
-
-| Asset & Method | Survival ↑ | Punch-Through ↓ | Transmission | Green Excess ↓ |
-| :--- | :---: | :---: | :---: | :---: |
-| Veil — **Joint STM, `w=(2,1,1)`** | 0.992 | 0.008 | **0.298** | **12.2** |
-| Veil — Closed-form / U²-Net / IS-Net | 0.995 | 0.003–0.004 | 0.015–0.084 *(opaque green)* | 33.4–41.1 |
-| Umbrella — **Joint STM, `w=(2,1,1)`** | 0.980 | 0.018 | **0.258** | **2.2** |
-| Umbrella — Closed-form / U²-Net / IS-Net | 0.985–0.996 | 0.003–0.010 | 0.032–0.034 *(opaque green)* | 27.5–27.6 |
-
----
-
-## Paper and Evidence
+## Method and evidence
 
 The accompanying preprint is:
 
-> Muting Wang, Yicheng Xu, and Jiayin Chen. **Synthetic Triangulation Matting for Translucent Color-Key Assets.** *arXiv preprint arXiv:2612.02063*, 2026.
+> Muting Wang, Yicheng Xu, and Jiayin Chen. **Synthetic Triangulation Matting for
+> Translucent Color-Key Assets.** *arXiv preprint arXiv:2612.02063*, 2026.
+> MIYANG Technology (Shanghai) Co., Ltd.; Key Laboratory of System Software (CAS);
+> Institute of Software, CAS; University of Chinese Academy of Sciences; Shanghai
+> Jiao Tong University; Tianjin University.
 
-The [LaTeX manuscript](paper/main.tex), [references](paper/references.bib), and publication figures are included in [`paper/`](paper/). The test suite uses synthetic deterministic inputs; private user images and internal production archives are not included.
+[arXiv abstract](https://arxiv.org/abs/2612.02063) ·
+[PDF](https://arxiv.org/pdf/2612.02063) ·
+[LaTeX manuscript](paper/main.tex) ·
+[references](paper/references.bib) ·
+[publication figures](paper/figures/)
 
 ```bibtex
 @article{wang2026stm,
@@ -222,14 +242,75 @@ The [LaTeX manuscript](paper/main.tex), [references](paper/references.bib), and 
 }
 ```
 
+### Paper figures
+
+[![Source, two recolored views, and the Joint STM result](https://raw.githubusercontent.com/miyang-ai/synthetic-triangulation-matting/main/assets/teaser_banner.png)](https://github.com/miyang-ai/synthetic-triangulation-matting/blob/main/assets/teaser_banner.png)
+
+#### Pipeline
+
+[![Four-stage STM pipeline](https://raw.githubusercontent.com/miyang-ai/synthetic-triangulation-matting/main/assets/pipeline.png)](https://github.com/miyang-ai/synthetic-triangulation-matting/blob/main/paper/figures/pipeline_overview.pdf)
+
+STM runs four deterministic stages, taking 4.8 s for a `768 × 1376` asset on one
+Apple Silicon laptop CPU core, excluding the two editor calls:
+
+1. **Controlled screen measurement**: measure realized screen colors
+   $B_0, B_1, B_2$ from the image borders.
+2. **Global similarity registration**: align $I_1, I_2$ to $I_0$ over opaque
+   high-gradient samples; reject misaligned views as a whole.
+3. **Per-pixel residual gating**: project $(I_0 - I_k)$ onto
+   $\Delta B_k = B_0 - B_k$ to isolate local repainting and opaque-interior ghosts.
+4. **Weighted joint alpha recovery**: minimize
+   $\sum_{i \in \{0,1,2\}} w_i \lVert I_i - \alpha F - (1-\alpha)B_i \rVert_2^2$
+   with $w = (2, 1, 1)$, apply confidence-weighted bilateral smoothing, and recover
+   $F$ by channel-wise median. Rejected views or pixels fall back to the single-key
+   baseline above the physical alpha floor.
+
+| Bridal veil close-up versus baselines | Synthetic benchmark scene |
+| --- | --- |
+| [![Veil close-up on neutral gray](https://raw.githubusercontent.com/miyang-ai/synthetic-triangulation-matting/main/assets/veil_zoom.png)](https://github.com/miyang-ai/synthetic-triangulation-matting/blob/main/paper/figures/veil_zoom.pdf) | [![Synthetic scene with opaque body, veil, and 2-px strand](https://raw.githubusercontent.com/miyang-ai/synthetic-triangulation-matting/main/assets/synthetic_scene.png)](https://github.com/miyang-ai/synthetic-triangulation-matting/blob/main/paper/figures/synthetic_scene_alpha.pdf) |
+
+### Key results
+
+Single-image baselines on unperturbed synthetic scenes (Table 4):
+
+| Method | Alpha MAE ↓ | Recomp. RMSE ↓ | Strand recall ↑ | Veil punch-through ↓ | Opaque ghost rate ↓ |
+| :--- | :---: | :---: | :---: | :---: | :---: |
+| **Joint STM, `w=(2,1,1)`** | **0.0022** | **0.77** | **1.000** | **0.000** | **0.0000** |
+| Closed-form matting (screen trimap) | 0.0559 | 10.92 | 0.932 | **0.000** | **0.0000** |
+| Single-key baseline | 0.2023 | 12.57 | 0.000 | 0.853 | **0.0000** |
+| U²-Net | 0.2174 | 12.66 | 0.005 | 0.989 | 0.0250 |
+| IS-Net (illustration-tuned) | 0.2179 | 12.14 | 0.014 | 1.000 | 1.0000 |
+
+Real translucent assets (Table 6):
+
+| Asset and method | Survival ↑ | Punch-through ↓ | Transmission | Green excess ↓ |
+| :--- | :---: | :---: | :---: | :---: |
+| Veil, **Joint STM** | 0.992 | 0.008 | **0.298** | **12.2** |
+| Veil, closed-form / U²-Net / IS-Net | 0.995 | 0.003–0.004 | 0.015–0.084 *(opaque green)* | 33.4–41.1 |
+| Umbrella, **Joint STM** | 0.980 | 0.018 | **0.258** | **2.2** |
+| Umbrella, closed-form / U²-Net / IS-Net | 0.985–0.996 | 0.003–0.010 | 0.032–0.034 *(opaque green)* | 27.5–27.6 |
+
+See [docs/ALGORITHM.md](docs/ALGORITHM.md) for the full specification,
+[docs/RECOLORING.md](docs/RECOLORING.md) for the recoloring contract, and
+[docs/LIMITATIONS.md](docs/LIMITATIONS.md) before interpreting reported scores.
+
+The test suite uses synthetic deterministic inputs. The documented comparisons and
+paper figures are curated publication assets; private user images and internal
+production archives are not included.
+
 ## Contributors
 
-See [`CONTRIBUTORS.md`](CONTRIBUTORS.md) and [`CITATION.cff`](CITATION.cff).
+See [CONTRIBUTORS.md](CONTRIBUTORS.md) and [CITATION.cff](CITATION.cff).
 
-## Brand and License
+## Brand and license
 
-The source code is released under the [MIT License](LICENSE). The accompanying manuscript and publication figures in [`paper/`](paper/) are Copyright © 2026 MIYANG Technology (Shanghai) Co., Ltd. and are not covered by the MIT source-code license; see [`paper/README.md`](paper/README.md).
+The source code is released under the [MIT License](LICENSE). The manuscript and
+publication figures in [`paper/`](paper/) are Copyright © 2026 MIYANG Technology
+(Shanghai) Co., Ltd. and are not covered by the MIT source-code license; see
+[paper/README.md](paper/README.md).
 
-MIYANG, its logo, and associated product branding are trademarks or brand assets of MIYANG Technology (Shanghai) Co., Ltd. The MIT License does not grant rights to use those marks. See [`TRADEMARKS.md`](TRADEMARKS.md).
+MIYANG, its logo, and associated product branding are trademarks or brand assets
+of MIYANG Technology (Shanghai) Co., Ltd. The MIT License does not grant rights
+to use those marks. See [TRADEMARKS.md](TRADEMARKS.md).
 
 Copyright © 2026 MIYANG Technology (Shanghai) Co., Ltd.
