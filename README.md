@@ -230,9 +230,9 @@ and publication figures are included in [`paper/`](paper/). The preprint is on
 ([PDF](https://arxiv.org/pdf/2612.02063)).
 
 ```bibtex
-@article{xu2026stm,
+@article{wang2026stm,
   title   = {Synthetic Triangulation Matting for Translucent Color-Key Assets},
-  author  = {Xu, Yicheng and Wang, Muting and Chen, Jiayin},
+  author  = {Wang, Muting and Xu, Yicheng and Chen, Jiayin},
   journal = {arXiv preprint arXiv:2612.02063},
   year    = {2026}
 }
