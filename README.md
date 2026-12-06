@@ -2,6 +2,7 @@
 
 [![arXiv](https://img.shields.io/badge/arXiv-2612.02063-b31b1b.svg)](https://arxiv.org/abs/2612.02063)
 [![Hugging Face Papers](https://img.shields.io/badge/🤗%20Hugging%20Face-Papers-ffd21e.svg)](https://huggingface.co/papers/2612.02063)
+[![MIYANG Lab](https://img.shields.io/badge/MIYANG%20Lab-Try%20it-7c5cff.svg)](https://lab.miyang.cn/stm/)
 [![Project Page](https://img.shields.io/badge/Project-Page-0ea5e9.svg)](https://miyang-ai.github.io/synthetic-triangulation-matting/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-22c55e.svg)](LICENSE)
 
@@ -31,6 +32,10 @@ Reference implementation of **Synthetic Triangulation Matting (STM)**, MIYANG's
 multi-observation workflow for recovering translucent alpha mattes (veils,
 glassware, sheer fabrics, transparent umbrellas) from a single uniform color-key
 asset without physical reshooting.
+
+[Run STM in your browser on MIYANG Lab: drop in three views, nothing is uploaded →](https://lab.miyang.cn/stm/)
+
+[Read the research note on MIYANG Lab →](https://lab.miyang.cn/synthetic-triangulation-matting)
 
 [Try the interactive before/after sliders on the project page →](https://miyang-ai.github.io/synthetic-triangulation-matting/)
 
