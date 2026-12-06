@@ -1,5 +1,10 @@
 # Synthetic Triangulation Matting
 
+[![arXiv](https://img.shields.io/badge/arXiv-2612.02063-b31b1b.svg)](https://arxiv.org/abs/2612.02063)
+[![Hugging Face Papers](https://img.shields.io/badge/🤗%20Hugging%20Face-Papers-ffd21e.svg)](https://huggingface.co/papers/2612.02063)
+[![Project Page](https://img.shields.io/badge/Project-Page-0ea5e9.svg)](https://miyang-ai.github.io/synthetic-triangulation-matting/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-22c55e.svg)](LICENSE)
+
 ## AI Skill — start here
 
 **[Open `skills/stm-matting/SKILL.md` →](https://github.com/miyang-ai/synthetic-triangulation-matting/blob/main/skills/stm-matting/SKILL.md)**
@@ -33,7 +38,11 @@ asset without physical reshooting.
 
 [Read the paper on arXiv (2612.02063) →](https://arxiv.org/abs/2612.02063)
 
+[View & upvote on Hugging Face Papers →](https://huggingface.co/papers/2612.02063)
+
 [Visit the MIYANG official website →](https://miyang.cn/)
+
+[![STM animated translucent matting preview](https://raw.githubusercontent.com/miyang-ai/synthetic-triangulation-matting/main/assets/stm_feed_preview.gif)](https://miyang-ai.github.io/synthetic-triangulation-matting/)
 
 A single color-key image gives three equations per pixel but a translucent pixel
 has four unknowns, so a chroma key can only guess where on the solution curve each
@@ -221,13 +230,14 @@ Individual modules are also public:
 
 The accompanying paper is:
 
-> Yicheng Xu, Muting Wang, and Jiayin Chen. **Synthetic Triangulation Matting for
+> Muting Wang, Yicheng Xu, and Jiayin Chen. **Synthetic Triangulation Matting for
 > Translucent Color-Key Assets.** MIYANG Technology (Shanghai) Co., Ltd., 2026.
 
 The [LaTeX manuscript](paper/main.tex), [references](paper/references.bib),
 and publication figures are included in [`paper/`](paper/). The preprint is on
 [arXiv (2612.02063)](https://arxiv.org/abs/2612.02063)
-([PDF](https://arxiv.org/pdf/2612.02063)).
+([PDF](https://arxiv.org/pdf/2612.02063)) and
+[Hugging Face Papers](https://huggingface.co/papers/2612.02063).
 
 ```bibtex
 @article{wang2026stm,
