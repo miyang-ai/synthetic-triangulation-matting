@@ -219,24 +219,20 @@ Individual modules are also public:
 
 ## Method and evidence
 
-The accompanying preprint is:
+The accompanying paper is:
 
-> Muting Wang, Yicheng Xu, and Jiayin Chen. **Synthetic Triangulation Matting for
-> Translucent Color-Key Assets.** *arXiv preprint arXiv:2612.02063*, 2026.
-> MIYANG Technology (Shanghai) Co., Ltd.; Key Laboratory of System Software (CAS);
-> Institute of Software, CAS; University of Chinese Academy of Sciences; Shanghai
-> Jiao Tong University; Tianjin University.
+> Yicheng Xu, Muting Wang, and Jiayin Chen. **Synthetic Triangulation Matting for
+> Translucent Color-Key Assets.** MIYANG Technology (Shanghai) Co., Ltd., 2026.
 
-[arXiv abstract](https://arxiv.org/abs/2612.02063) ·
-[PDF](https://arxiv.org/pdf/2612.02063) ·
-[LaTeX manuscript](paper/main.tex) ·
-[references](paper/references.bib) ·
-[publication figures](paper/figures/)
+The [LaTeX manuscript](paper/main.tex), [references](paper/references.bib),
+and publication figures are included in [`paper/`](paper/). The preprint is on
+[arXiv (2612.02063)](https://arxiv.org/abs/2612.02063)
+([PDF](https://arxiv.org/pdf/2612.02063)).
 
 ```bibtex
-@article{wang2026stm,
+@article{xu2026stm,
   title   = {Synthetic Triangulation Matting for Translucent Color-Key Assets},
-  author  = {Wang, Muting and Xu, Yicheng and Chen, Jiayin},
+  author  = {Xu, Yicheng and Wang, Muting and Chen, Jiayin},
   journal = {arXiv preprint arXiv:2612.02063},
   year    = {2026}
 }
@@ -300,7 +296,7 @@ production archives are not included.
 
 ## Contributors
 
-See [CONTRIBUTORS.md](CONTRIBUTORS.md) and [CITATION.cff](CITATION.cff).
+See [CONTRIBUTORS.md](CONTRIBUTORS.md).
 
 ## Brand and license
 
