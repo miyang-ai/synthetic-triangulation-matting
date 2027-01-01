@@ -25,11 +25,30 @@ jobs:
       - run: npm install
       - run: npm test
       - run: node src/cli.js --help
+
+  package:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
       - name: Package module
-        if: matrix.os == 'ubuntu-latest' && matrix.node-version == '22'
         run: mkdir package-build && npm pack --ignore-scripts --pack-destination package-build
+      - name: Test the installed package outside the checkout
+        shell: bash
+        run: |
+          packages=("$PWD"/package-build/*.tgz)
+          test "${#packages[@]}" -eq 1
+          test -f "${packages[0]}"
+          cd "$(mktemp -d)"
+          echo '{"private":true}' > package.json
+          npm install --ignore-scripts --no-audit --no-fund "${packages[0]}"
+          node --input-type=module -e "import { solveThreeBackgroundFiles } from '@miyang-ai/stm-matting'"
+          ./node_modules/.bin/stm-matting benchmark --perturbations none --methods full
       - name: Record build provenance
-        if: matrix.os == 'ubuntu-latest' && matrix.node-version == '22'
         shell: bash
         run: |
           python3 - <<'PY'
@@ -64,7 +83,6 @@ jobs:
           (out / 'BUILD.json').write_text(json.dumps(manifest, indent=2, sort_keys=True) + '\n', encoding='utf-8')
           PY
       - name: Save verified build
-        if: matrix.os == 'ubuntu-latest' && matrix.node-version == '22'
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
         with:
           name: build-${{ github.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
